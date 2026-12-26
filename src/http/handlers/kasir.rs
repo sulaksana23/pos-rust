@@ -176,7 +176,7 @@ pub async fn index(
         .await?
     {
         let modifier_groups = active_modifier_groups(&product).await?;
-        let stock = levels.of(&product);
+        let product = levels.apply(product);
 
         products.push(KasirProduct {
             id: product.id,
@@ -188,7 +188,7 @@ pub async fn index(
             price: product.price,
             wholesale_min_qty: product.wholesale_min_qty,
             wholesale_price: product.wholesale_price,
-            stock,
+            stock: product.stock,
             has_expired: expired.contains(&product.id),
             modifier_groups,
         });

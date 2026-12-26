@@ -486,8 +486,8 @@ async fn receive_locked(purchase_id: u64, user_id: u64) -> laravel::Result<()> {
             .await?;
         expiry::settle(&product).await?;
         let before = stock::here(&product).await?;
-        // The cost is shared, so it is averaged over the stock of every branch.
-        let base = product.stock.max(0);
+        // The cost is shared, so it is averaged over every branch and goods on the way.
+        let base = (product.stock + stock::on_the_way(product.id).await?).max(0);
         let average_cost = if base + item.qty > 0 {
             ((base as f64 * product.cost as f64 + item.qty as f64 * item.cost as f64) / (base + item.qty) as f64)
                 .round() as i64

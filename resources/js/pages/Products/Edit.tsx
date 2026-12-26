@@ -1,10 +1,18 @@
 import { Head } from '@inertiajs/react';
 
 import Icon from '../../components/Icon';
-import ProductForm, { type ProductValues } from '../../components/ProductForm';
+import ProductForm, { type BranchPrice, type ProductValues } from '../../components/ProductForm';
 import AppLayout from '../../layouts/AppLayout';
 
-export default function Edit({ product, categoryOptions }: { product: ProductValues; categoryOptions: string[] }) {
+export default function Edit({
+    product,
+    categoryOptions,
+    branchPrices,
+}: {
+    product: ProductValues;
+    categoryOptions: string[];
+    branchPrices: BranchPrice[];
+}) {
     return (
         <AppLayout title="Edit Produk">
             <Head title={`Edit ${product.name}`} />
@@ -24,6 +32,7 @@ export default function Edit({ product, categoryOptions }: { product: ProductVal
             <ProductForm
                 product={product}
                 categoryOptions={categoryOptions}
+                branchPrices={branchPrices}
                 action={`/products/${product.id}`}
                 method="put"
             />

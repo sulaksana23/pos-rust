@@ -18,14 +18,17 @@ export type ProductValues = {
     is_active: boolean;
 };
 
+export type BranchPrice = { id: number; name: string; price: number | null };
+
 type Props = {
+    branchPrices?: BranchPrice[];
     product?: ProductValues;
     categoryOptions: string[];
     action: string;
     method: 'post' | 'put';
 };
 
-export default function ProductForm({ product, categoryOptions, action, method }: Props) {
+export default function ProductForm({ product, categoryOptions, branchPrices = [], action, method }: Props) {
     const { data, setData, post, put, processing, errors, transform } = useForm({
         sku: product?.sku ?? '',
         name: product?.name ?? '',
@@ -39,6 +42,9 @@ export default function ProductForm({ product, categoryOptions, action, method }
         stock: product?.stock ?? 0,
         stock_alert: product?.stock_alert ?? 5,
         is_active: product?.is_active ?? true,
+        branch_prices: Object.fromEntries(
+            branchPrices.map((branch) => [branch.id, branch.price?.toString() ?? '']),
+        ) as Record<string, string>,
     });
 
     transform((values) => ({
@@ -48,6 +54,9 @@ export default function ProductForm({ product, categoryOptions, action, method }
         wholesale_min_qty: values.wholesale_min_qty === '' ? null : Number(values.wholesale_min_qty),
         wholesale_price: values.wholesale_price === '' ? null : Number(values.wholesale_price),
         image: values.image.trim() === '' ? null : values.image.trim(),
+        branch_prices: Object.fromEntries(
+            Object.entries(values.branch_prices).map(([id, price]) => [id, price === '' ? null : Number(price)]),
+        ),
     }));
 
     function submit(event: React.FormEvent) {
@@ -230,6 +239,45 @@ export default function ProductForm({ product, categoryOptions, action, method }
                         <p className="mt-1 text-[11px] text-rose-600">{errors.wholesale_price}</p>
                     )}
                 </div>
+
+                {branchPrices.length > 1 && (
+                    <fieldset className="rounded-lg border border-slate-200 p-3 sm:col-span-2">
+                        <legend className="px-1 text-[11px] font-medium text-slate-600">Harga per cabang</legend>
+                        <p className="mb-2 text-[11px] text-slate-500">
+                            Kosongkan bila sama dengan harga jual di atas. Harga grosir berlaku selama lebih murah dari
+                            harga cabangnya.
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            {branchPrices.map((branch) => (
+                                <div key={branch.id}>
+                                    <label
+                                        htmlFor={`branch_price_${branch.id}`}
+                                        className="mb-1 block text-[11px] font-medium text-slate-600"
+                                    >
+                                        {branch.name} (Rp)
+                                    </label>
+                                    <input
+                                        id={`branch_price_${branch.id}`}
+                                        type="number"
+                                        min={0}
+                                        value={data.branch_prices[branch.id]}
+                                        placeholder={data.price.toString()}
+                                        onChange={(event) =>
+                                            setData('branch_prices', {
+                                                ...data.branch_prices,
+                                                [branch.id]: event.target.value,
+                                            })
+                                        }
+                                        className={inputClass}
+                                    />
+                                </div>
+                            ))}
+                        </div>
+                        {errors.branch_prices && (
+                            <p className="mt-1 text-[11px] text-rose-600">{errors.branch_prices}</p>
+                        )}
+                    </fieldset>
+                )}
 
                 <div>
                     <label htmlFor="stock" className="mb-1 block text-[11px] font-medium text-slate-600">

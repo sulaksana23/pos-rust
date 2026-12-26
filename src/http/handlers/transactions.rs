@@ -174,7 +174,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, transaction: Transac
                     "id": product.id,
                     "sku": product.sku,
                     "name": product.name,
-                    "price": product.price,
+                    "price": levels.price(product),
                     "stock": levels.of(product),
                 })
             })

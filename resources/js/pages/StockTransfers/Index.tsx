@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Icon from '../../components/Icon';
@@ -8,13 +8,14 @@ import type { Paginator, SharedProps } from '../../types';
 
 type Transfer = {
     id: number;
+    status: 'sent' | 'received' | 'cancelled';
     outgoing: boolean;
     from: string;
     to: string;
     user: string;
     note: string | null;
     created_at: string;
-    items: { name: string; qty: number }[];
+    items: { id: number; name: string; qty: number; qty_received: number | null }[];
 };
 type Row = { product_id: string; qty: string };
 
@@ -27,10 +28,12 @@ export default function Index({
     transfers,
     destinations,
     products,
+    canSend,
 }: {
     transfers: Paginator<Transfer>;
     destinations: { id: number; name: string }[];
     products: { id: number; label: string; stock: number }[];
+    canSend: boolean;
 }) {
     const { branch } = usePage<SharedProps>().props;
     const [destination, setDestination] = useState('');
@@ -76,11 +79,13 @@ export default function Index({
                 Kirim Stok
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-                Stok langsung pindah dari {branch.name} ke cabang tujuan saat dikirim.
+                {canSend
+                    ? `Stok keluar dari ${branch.name} saat dikirim, dan masuk ke cabang tujuan setelah dihitung di sana.`
+                    : 'Hitung barang yang sampai, lalu terima agar masuk ke stok cabang ini.'}
             </p>
 
-            <div className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
-                {destinations.length === 0 ? (
+            <div className={`mt-3 grid items-start gap-3 ${canSend ? 'lg:grid-cols-[minmax(0,1fr)_400px]' : ''}`}>
+                {!canSend ? null : destinations.length === 0 ? (
                     <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500 lg:order-2">
                         Baru ada satu cabang.{' '}
                         <Link href="/branches" className="font-semibold text-cyan-700 underline">
@@ -189,25 +194,7 @@ export default function Index({
                 <div>
                     <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
                         {transfers.data.map((transfer) => (
-                            <li key={transfer.id} className="flex items-start gap-3 px-3.5 py-3 text-xs">
-                                <span
-                                    className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${transfer.outgoing ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}
-                                >
-                                    {transfer.outgoing ? 'Keluar' : 'Masuk'}
-                                </span>
-                                <div className="min-w-0">
-                                    <p className="font-medium text-slate-800">
-                                        {transfer.outgoing ? `Ke ${transfer.to}` : `Dari ${transfer.from}`}
-                                    </p>
-                                    <p className="text-slate-600">
-                                        {transfer.items.map((item) => `${item.name} (${item.qty})`).join(', ')}
-                                    </p>
-                                    <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                                        {transfer.created_at}, {transfer.user}
-                                        {transfer.note && `, ${transfer.note}`}
-                                    </p>
-                                </div>
-                            </li>
+                            <TransferRow key={transfer.id} transfer={transfer} canSend={canSend} />
                         ))}
                         {transfers.data.length === 0 && (
                             <li className="px-4 py-10 text-center text-xs text-slate-400">Belum ada kiriman stok.</li>
@@ -217,5 +204,103 @@ export default function Index({
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+function itemLabel(item: Transfer['items'][number]): string {
+    const short = item.qty_received !== null ? item.qty - item.qty_received : 0;
+
+    return short > 0
+        ? `${item.name} (${item.qty_received} dari ${item.qty}, kurang ${short})`
+        : `${item.name} (${item.qty})`;
+}
+
+function TransferRow({ transfer, canSend }: { transfer: Transfer; canSend: boolean }) {
+    const waiting = transfer.status === 'sent';
+    const form = useForm({ received: Object.fromEntries(transfer.items.map((item) => [item.id, item.qty])) });
+    const [label, tone] = {
+        sent: ['Di jalan', 'bg-amber-50 text-amber-700'],
+        received: ['Diterima', 'bg-emerald-50 text-emerald-700'],
+        cancelled: ['Dibatalkan', 'bg-slate-100 text-slate-600'],
+    }[transfer.status];
+
+    function receive(event: React.FormEvent) {
+        event.preventDefault();
+        form.post(`/stock-transfers/${transfer.id}/receive`, { preserveScroll: true });
+    }
+
+    function cancel() {
+        if (window.confirm('Batalkan kiriman ini? Stoknya kembali ke cabang ini.')) {
+            router.post(`/stock-transfers/${transfer.id}/cancel`, {}, { preserveScroll: true });
+        }
+    }
+
+    return (
+        <li className="px-3.5 py-3 text-xs">
+            <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                    <p className="font-medium text-slate-800">
+                        {transfer.outgoing ? `Ke ${transfer.to}` : `Dari ${transfer.from}`}
+                    </p>
+                    <p className="text-slate-600">{transfer.items.map(itemLabel).join(', ')}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                        {transfer.created_at}, {transfer.user}
+                        {transfer.note && `, ${transfer.note}`}
+                    </p>
+                </div>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>{label}</span>
+            </div>
+
+            {waiting && transfer.outgoing && canSend && (
+                <button
+                    type="button"
+                    onClick={cancel}
+                    className="mt-2 h-8 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50"
+                >
+                    Batalkan kiriman
+                </button>
+            )}
+
+            {waiting && !transfer.outgoing && (
+                <form onSubmit={receive} className="mt-3 rounded-lg border border-cyan-200 bg-cyan-50/50 p-3">
+                    <p className="font-semibold text-slate-800">Hitung barang yang sampai</p>
+                    <div className="mt-2 space-y-2">
+                        {transfer.items.map((item) => (
+                            <label key={item.id} className="flex items-center justify-between gap-3 text-slate-700">
+                                <span className="min-w-0">
+                                    {item.name} <span className="text-slate-500">(dikirim {item.qty})</span>
+                                </span>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    max={item.qty}
+                                    required
+                                    value={form.data.received[item.id]}
+                                    onChange={(event) =>
+                                        form.setData('received', {
+                                            ...form.data.received,
+                                            [item.id]: Number(event.target.value),
+                                        })
+                                    }
+                                    className="h-8 w-20 shrink-0 rounded-lg border border-slate-200 bg-white px-2 tabular-nums"
+                                />
+                            </label>
+                        ))}
+                    </div>
+                    {Object.values(form.errors).map((message) => (
+                        <p key={message} className="mt-2 text-[11px] text-rose-600">
+                            {message}
+                        </p>
+                    ))}
+                    <button
+                        type="submit"
+                        disabled={form.processing}
+                        className="mt-3 h-9 rounded-lg bg-cyan-600 px-3 text-xs font-semibold text-white transition hover:bg-cyan-700 disabled:opacity-60"
+                    >
+                        Terima kiriman
+                    </button>
+                </form>
+            )}
+        </li>
     );
 }

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::http::middleware::CHOSEN_BRANCH;
 use crate::models::setting::TIMEZONES;
-use crate::models::{ActivityLog, Branch, User};
+use crate::models::{ActivityLog, Branch, StockTransfer, User};
 
 #[laravel::input]
 #[validate(authenticated, rules = Self::rules)]
@@ -120,6 +120,18 @@ pub async fn update(
 
         if staffed {
             invalid!(is_active => "Pindahkan dulu pengguna aktif di cabang ini ke cabang lain.");
+        }
+
+        let expecting = StockTransfer::query()
+            .filter(
+                StockTransfer::on_the_way()
+                    & (StockTransfer::to_branch_id.eq(branch.id) | StockTransfer::from_branch_id.eq(branch.id)),
+            )
+            .exists()
+            .await?;
+
+        if expecting {
+            invalid!(is_active => "Masih ada kiriman stok cabang ini yang belum diterima.");
         }
     }
 

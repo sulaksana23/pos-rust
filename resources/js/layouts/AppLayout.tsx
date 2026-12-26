@@ -68,7 +68,6 @@ const navigation: NavItem[] = [
         href: '/reports/cash-flow',
         label: 'Arus Kas',
         icon: 'arrows-right-left',
-        admin: true,
         active: (path) => path.startsWith('/reports/cash-flow'),
     },
     {
@@ -169,7 +168,9 @@ export default function AppLayout({
     const { url, props } = usePage<SharedProps>();
     const user = props.auth.user;
     const path = url.split('?')[0];
-    const items = navigation.filter((item) => !item.admin || user?.is_admin);
+    const items = navigation.filter(
+        (item) => user?.is_admin || (!item.admin && (item.href !== '/stock-transfers' || props.branches.length > 1)),
+    );
 
     return (
         <div className="flex h-screen overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white text-[13px] text-slate-900">

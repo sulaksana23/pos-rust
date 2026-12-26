@@ -1,13 +1,17 @@
+use std::collections::HashMap;
+
 use laravel::db::{self, Condition};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::{Rule, Rules, ValidRequest};
+use laravel::validation::{Rule, Rules, ValidRequest, invalid};
 use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::stock;
-use crate::models::{ActivityLog, Branch, Category, Product, StockAdjustment, StockAdjustmentReason, User};
+use crate::models::{
+    ActivityLog, Branch, BranchPrice, Category, Product, StockAdjustment, StockAdjustmentReason, User,
+};
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -47,6 +51,9 @@ pub struct ProductForm {
     pub stock_alert: Option<i64>,
     #[fill(skip)]
     pub is_active: Option<bool>,
+    /// Prices that differ from the shared one, by branch. Empty returns to the shared price.
+    #[fill(skip)]
+    pub branch_prices: Option<HashMap<u64, Option<i64>>>,
 }
 
 impl ProductForm {
@@ -164,7 +171,7 @@ pub async fn labels(Query(filters): Query<LabelFilters>) -> laravel::Result<Page
                 "id": product.id,
                 "name": product.name,
                 "code": product.barcode.as_ref().unwrap_or(&product.sku),
-                "price": product.price,
+                "price": levels.price(product),
                 "stock": levels.of(product),
             })
         })
@@ -202,11 +209,28 @@ pub async fn store(Valid(input): Valid<ProductForm>) -> laravel::Result<Redirect
 
 pub async fn edit(product: Product) -> laravel::Result<Page> {
     let category_options = category_names(product.category.as_deref()).await?;
-    let product = stock::levels().await?.apply(product);
+    let mut product = product;
+    product.stock = stock::here(&product).await?;
+    let own_prices: HashMap<u64, i64> = BranchPrice::query()
+        .filter(BranchPrice::product_id.eq(product.id))
+        .get()
+        .await?
+        .iter()
+        .map(|row| (row.branch_id, row.price))
+        .collect();
+    let branches = Branch::query()
+        .filter(Branch::active())
+        .order_by(Branch::id)
+        .get()
+        .await?;
+    let branch_prices: Vec<serde_json::Value> = branches
+        .iter()
+        .map(|branch| json!({ "id": branch.id, "name": branch.name, "price": own_prices.get(&branch.id) }))
+        .collect();
 
     Ok(inertia::render(
         "Products/Edit",
-        props! { product, categoryOptions => category_options },
+        props! { product, categoryOptions => category_options, branchPrices => branch_prices },
     ))
 }
 
@@ -220,6 +244,11 @@ pub async fn update(
     let new_price = form.price;
     let new_cost = form.cost.unwrap_or(0);
     let new_stock = form.stock;
+    let branch_prices = form.branch_prices.take().unwrap_or_default();
+
+    if branch_prices.values().flatten().any(|price| *price < 0) {
+        invalid!(branch_prices => "Harga cabang tidak boleh kurang dari 0.");
+    }
 
     db::transaction(async |_| {
         let mut locked = Product::query()
@@ -241,6 +270,10 @@ pub async fn update(
         })
         .await?;
         stock::shift(Branch::current_id(), locked.id, new_stock - stock_before).await?;
+
+        for (branch_id, price) in &branch_prices {
+            set_branch_price(&locked, *branch_id, *price, user.id, &ip).await?;
+        }
 
         if new_price != price_before || new_cost != cost_before {
             ActivityLog::record(
@@ -333,4 +366,52 @@ fn category_options(current: Option<&str>) -> Condition {
         Some(name) => Category::is_active.eq(true) | Category::name.eq(name),
         None => Category::is_active.eq(true),
     }
+}
+
+async fn set_branch_price(
+    product: &Product,
+    branch_id: u64,
+    price: Option<i64>,
+    user_id: u64,
+    ip: &str,
+) -> laravel::Result<()> {
+    let Some(branch) = Branch::query().filter(Branch::id.eq(branch_id)).first().await? else {
+        return Ok(());
+    };
+    let own =
+        || BranchPrice::query().filter(BranchPrice::branch_id.eq(branch_id) & BranchPrice::product_id.eq(product.id));
+    let before = own().first().await?.map(|row| row.price);
+
+    if before == price {
+        return Ok(());
+    }
+
+    match (before, price) {
+        (_, None) => {
+            own().delete().await?;
+        }
+        (Some(_), Some(price)) => {
+            update!(own() { price }).await?;
+        }
+        (None, Some(price)) => {
+            create!(BranchPrice {
+                branch_id,
+                product_id: product.id,
+                price,
+            })
+            .await?;
+        }
+    }
+
+    ActivityLog::record(
+        Some(user_id),
+        Some(ip),
+        "product.price_change",
+        format!("Ubah harga {} di {}", product.name, branch.name),
+        Some(("products", product.id)),
+        Some(json!({ "before": { "price": before }, "after": { "price": price } })),
+    )
+    .await?;
+
+    Ok(())
 }

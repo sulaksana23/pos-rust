@@ -53,6 +53,8 @@ pub fn routes(route: &mut Router) {
             route.get("/debts", debts::index);
             route.post("/customers/{customer}/debt-payments", debts::store);
 
+            route.get("/stock-transfers", stock_transfers::index);
+            route.post("/stock-transfers/{stock_transfer}/receive", stock_transfers::receive);
             route.get("/shifts", shifts::index);
             route.post("/shifts", shifts::store);
             route.get("/shifts/{cashier_shift}", shifts::show);
@@ -113,7 +115,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/branches", branches::store);
                 route.put("/branches/{branch}", branches::update);
                 route.post("/branches/{branch}/switch", branches::switch);
-                route.get("/stock-transfers", stock_transfers::index);
+                route.post("/stock-transfers/{stock_transfer}/cancel", stock_transfers::cancel);
                 route.post("/stock-transfers", stock_transfers::store);
                 route.get("/expiry", product_batches::index);
                 route.post("/expiry", product_batches::store);

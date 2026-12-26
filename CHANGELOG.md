@@ -2,6 +2,26 @@
 
 Nomor versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## 0.6.0 - 2026-12-26
+
+### Baru
+
+- Kiriman stok harus diterima dulu. Stok keluar dari cabang asal saat dikirim, dan baru masuk setelah cabang tujuan menghitung barangnya. Kekurangannya tercatat di kiriman dan di riwayat stok.
+- Kasir bisa menerima kiriman untuk cabangnya, dengan pemberitahuan di Dashboard. Mengirim dan membatalkan tetap khusus admin.
+- Kiriman yang belum diterima bisa dibatalkan; stok dan tanggal kedaluwarsanya kembali.
+- Harga per cabang, diisi di halaman edit produk. Yang kosong mengikuti harga jual biasa.
+
+### Perlu diketahui
+
+- Barang di jalan tidak masuk stok cabang mana pun, tetapi tetap dihitung dalam harga beli rata-rata.
+- Harga grosir berlaku di cabang selama lebih murah dari harga cabang itu.
+- Bila ada yang kurang, tanggal kedaluwarsa terlama dianggap sampai lebih dulu.
+- Cabang yang masih punya kiriman belum diterima tidak bisa dinonaktifkan.
+
+### Saat memperbarui
+
+- Buat backup dulu, lalu jalankan `laravel migrate` dan `npm run build`. Kiriman lama dianggap sudah diterima. Setelah itu buat backup baru.
+
 ## 0.5.0 - 2026-12-26
 
 ### Baru

@@ -3,7 +3,7 @@
 English | [Bahasa Indonesia](README.id.md)
 
 [![CI](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.5.0-0891b2)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.6.0-0891b2)](CHANGELOG.md)
 
 A point of sale for cafes and restaurants: cashier, table QR ordering, kitchen board, stock, purchasing and reports. Built with Laravel for Rust, React and PostgreSQL. The interface is in Indonesian.
 
@@ -45,7 +45,7 @@ Customers scan the QR code on their table, choose items and options, and follow 
 
 ### Branches
 
-Run several shops from one app. Stock, cash, tables and local time are kept per branch, while products, prices and customers are shared. Stock can be sent between branches.
+Run several shops from one app. Stock, cash, tables and local time are kept per branch, while products and customers are shared. A branch can set its own price for a product. Stock sent to another branch enters only after that branch counts it, and any shortage is recorded.
 
 ![Report across every branch](docs/images/cabang.png)
 
@@ -141,7 +141,8 @@ Also included: stock adjustments with CSV import and export, ESC/POS thermal pri
 | Dashboard, cashier, open bills, reservations, kitchen | Yes | Yes |
 | Customers and store credit payments | Yes | Yes |
 | Branches | All, can switch | Their own |
-| New branches and stock transfers | Yes | No |
+| New branches, sending stock, branch prices | Yes | No |
+| Receive stock sent to the branch | Yes | Yes |
 | Cashier shifts | All | Own only |
 | Sales history | All | Their own |
 | Voids, returns and exchanges | Yes | No |
@@ -215,7 +216,7 @@ Sign in with `admin@pos.test` and the password `password`.
 | --- | --- |
 | `cargo run -- reverb:start` | Run live updates for the kitchen board |
 | `cargo run -- schedule:work` | Run the scheduled daily backup |
-| `cargo test` | Run the 197 tests; needs PostgreSQL |
+| `cargo test` | Run the 200 tests; needs PostgreSQL |
 | `cargo clippy --all-targets` | Check the Rust code |
 | `npm run check` | Check frontend formatting and types |
 | `npm run build` | Build the frontend for production |

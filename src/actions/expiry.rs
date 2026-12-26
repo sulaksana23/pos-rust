@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use laravel::model::{create, update};
+use laravel::model::update;
 
 use crate::actions::stock;
 use crate::models::{Branch, Product, ProductBatch};
@@ -76,9 +76,9 @@ pub async fn set_qty(batch_id: u64, qty: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Moves the expiry dates of goods leaving for another branch. Undated stock goes first, then
-/// the oldest dates, the same order sales are assumed to follow.
-pub async fn hand_over(product: &Product, qty: i64, to_branch: u64) -> laravel::Result<()> {
+/// Takes the expiry dates of goods leaving this branch. Undated stock goes first, then the
+/// oldest dates, the same order sales are assumed to follow.
+pub async fn take(product: &Product, qty: i64) -> laravel::Result<Vec<(ProductBatch, i64)>> {
     settle(product).await?;
 
     let batches = ProductBatch::query()
@@ -89,6 +89,7 @@ pub async fn hand_over(product: &Product, qty: i64, to_branch: u64) -> laravel::
         .await?;
     let dated: i64 = batches.iter().map(|batch| batch.qty).sum();
     let mut leaving = (qty - (stock::here(product).await? - dated)).max(0);
+    let mut taken = Vec::new();
 
     for batch in batches {
         let moved = batch.qty.min(leaving);
@@ -99,15 +100,8 @@ pub async fn hand_over(product: &Product, qty: i64, to_branch: u64) -> laravel::
 
         leaving -= moved;
         set_qty(batch.id, batch.qty - moved).await?;
-        create!(ProductBatch {
-            branch_id: to_branch,
-            product_id: product.id,
-            purchase_id: batch.purchase_id,
-            expires_at: batch.expires_at,
-            qty: moved,
-        })
-        .await?;
+        taken.push((batch, moved));
     }
 
-    Ok(())
+    Ok(taken)
 }

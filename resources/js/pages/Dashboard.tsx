@@ -57,7 +57,9 @@ export default function Dashboard({
     latestTransactions,
     lowStockProducts,
     expiry,
+    incoming,
 }: {
+    incoming: number;
     expiry: { expired: number; soon: number; days: number } | null;
     stats: Stat[];
     weekly: WeeklyDay[];
@@ -113,6 +115,16 @@ export default function Dashboard({
                     </Link>
                 </div>
             </div>
+
+            {incoming > 0 && (
+                <Link
+                    href="/stock-transfers"
+                    className="mt-3 flex items-center gap-2 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs font-medium text-cyan-800 transition hover:bg-cyan-100"
+                >
+                    <Icon name="arrows-right-left" className="h-4 w-4 shrink-0" />
+                    {incoming} kiriman stok menunggu diterima
+                </Link>
+            )}
 
             {expiry && expiry.expired + expiry.soon > 0 && (
                 <Link

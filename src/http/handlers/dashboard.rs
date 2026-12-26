@@ -6,7 +6,7 @@ use laravel::time::civil::Date;
 use serde_json::json;
 
 use crate::actions::{expiry, stock};
-use crate::models::{Branch, Product, Transaction, TransactionReturn, TransactionStatus, User};
+use crate::models::{Branch, Product, StockTransfer, Transaction, TransactionReturn, TransactionStatus, User};
 use crate::support::clock::StoreClock;
 use crate::support::money;
 
@@ -254,6 +254,10 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         props! {
             stats,
             expiry,
+            incoming => StockTransfer::query()
+                .filter(StockTransfer::on_the_way() & StockTransfer::to_branch_id.eq(Branch::current_id()))
+                .count()
+                .await?,
             weekly,
             weeklyTotal => weekly_total,
             topProducts => top_products,

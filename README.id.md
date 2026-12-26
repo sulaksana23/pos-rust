@@ -3,7 +3,7 @@
 [English](README.md) | Bahasa Indonesia
 
 [![CI](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml)
-[![Versi](https://img.shields.io/badge/versi-0.5.0-0891b2)](CHANGELOG.md)
+[![Versi](https://img.shields.io/badge/versi-0.6.0-0891b2)](CHANGELOG.md)
 
 Aplikasi kasir untuk kafe dan restoran: kasir, pesan mandiri lewat QR meja, layar dapur, stok, pembelian, dan laporan. Dibuat dengan Laravel for Rust, React, dan PostgreSQL.
 
@@ -45,7 +45,7 @@ Pelanggan memindai QR di meja, memilih menu dan varian, lalu memantau status pes
 
 ### Cabang
 
-Kelola beberapa toko dari satu aplikasi. Stok, kas, meja, dan jam toko terpisah per cabang, sedangkan produk, harga, dan pelanggan dipakai bersama. Stok bisa dikirim antarcabang.
+Kelola beberapa toko dari satu aplikasi. Stok, kas, meja, dan jam toko terpisah per cabang, sedangkan produk dan pelanggan dipakai bersama. Harga produk bisa berbeda per cabang. Kiriman stok baru masuk setelah cabang tujuan menghitung barangnya, dan kekurangannya tercatat.
 
 ![Laporan semua cabang](docs/images/cabang.png)
 
@@ -141,7 +141,8 @@ Tersedia juga: penyesuaian stok dengan impor dan ekspor CSV, printer termal ESC/
 | Dashboard, kasir, pesanan terbuka, reservasi, dapur | Ya | Ya |
 | Pelanggan dan pembayaran kasbon | Ya | Ya |
 | Cabang | Semua, bisa berpindah | Cabangnya sendiri |
-| Cabang baru dan kirim stok | Ya | Tidak |
+| Cabang baru, kirim stok, harga per cabang | Ya | Tidak |
+| Terima kiriman stok | Ya | Ya |
 | Shift kasir | Semua | Miliknya sendiri |
 | Riwayat transaksi | Semua | Miliknya sendiri |
 | Void, retur, dan tukar barang | Ya | Tidak |
@@ -215,7 +216,7 @@ Masuk dengan `admin@pos.test` dan kata sandi `password`.
 | --- | --- |
 | `cargo run -- reverb:start` | Menjalankan kabar langsung untuk layar dapur |
 | `cargo run -- schedule:work` | Menjalankan backup harian terjadwal |
-| `cargo test` | Menjalankan 197 tes; perlu PostgreSQL |
+| `cargo test` | Menjalankan 200 tes; perlu PostgreSQL |
 | `cargo clippy --all-targets` | Memeriksa kode Rust |
 | `npm run check` | Memeriksa format dan tipe tampilan |
 | `npm run build` | Membangun tampilan untuk produksi |

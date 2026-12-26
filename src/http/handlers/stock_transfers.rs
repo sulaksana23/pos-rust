@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -28,8 +28,16 @@ pub struct TransferItemForm {
     pub qty: i64,
 }
 
-/// Goods sent from or received by the current branch.
-pub async fn index() -> laravel::Result<Page> {
+/// What was counted on arrival, by transfer item.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ReceiveTransferForm {
+    #[validate(required)]
+    pub received: HashMap<u64, i64>,
+}
+
+/// Goods sent from or to the current branch. Cashiers receive; only admins send.
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let clock = StoreClock::load().await?;
     let here = Branch::current_id();
     let levels = stock::levels().await?;
@@ -49,6 +57,7 @@ pub async fn index() -> laravel::Result<Page> {
         .map(|transfer| {
             json!({
                 "id": transfer.id,
+                "status": transfer.status,
                 "outgoing": transfer.from_branch_id == here,
                 "from": transfer.from_branch.name,
                 "to": transfer.to_branch.name,
@@ -56,8 +65,10 @@ pub async fn index() -> laravel::Result<Page> {
                 "note": transfer.note,
                 "created_at": clock.stamp(transfer.created_at),
                 "items": transfer.items.iter().map(|item| json!({
+                    "id": item.id,
                     "name": item.product_name,
                     "qty": item.qty,
+                    "qty_received": item.qty_received,
                 })).collect::<Vec<_>>(),
             })
         });
@@ -87,7 +98,7 @@ pub async fn index() -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "StockTransfers/Index",
-        props! { transfers, destinations, products },
+        props! { transfers, destinations, products, canSend => user.is_admin() },
     ))
 }
 
@@ -113,7 +124,39 @@ pub async fn store(
     let note = form.note.as_deref().map(str::trim).filter(|note| !note.is_empty());
 
     transfers::send(&destination, &lines, note, &user).await?;
-    inertia::flash("success", format!("Barang dikirim ke {}.", destination.name))?;
+    inertia::flash(
+        "success",
+        format!(
+            "Barang dikirim ke {}. Stoknya masuk setelah diterima di sana.",
+            destination.name
+        ),
+    )?;
+
+    Ok(Redirect::to("/stock-transfers"))
+}
+
+pub async fn receive(
+    Authenticated(user): Authenticated<User>,
+    transfer: StockTransfer,
+    Valid(form): Valid<ReceiveTransferForm>,
+) -> laravel::Result<Redirect> {
+    if transfer.to_branch_id != Branch::current_id() {
+        laravel::abort!(404);
+    }
+
+    transfers::receive(&transfer, &form.received, &user).await?;
+    inertia::flash("success", "Kiriman diterima dan masuk ke stok.")?;
+
+    Ok(Redirect::to("/stock-transfers"))
+}
+
+pub async fn cancel(Authenticated(user): Authenticated<User>, transfer: StockTransfer) -> laravel::Result<Redirect> {
+    if transfer.from_branch_id != Branch::current_id() {
+        laravel::abort!(404);
+    }
+
+    transfers::cancel(&transfer, &user).await?;
+    inertia::flash("success", "Kiriman dibatalkan. Stoknya kembali.")?;
 
     Ok(Redirect::to("/stock-transfers"))
 }

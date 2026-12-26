@@ -1,6 +1,6 @@
 use app::models::{
-    Branch, BranchStock, CashClosing, DiningTable, OpenBill, Product, ProductBatch, Purchase, Setting, StockAdjustment,
-    Supplier, Transaction, User,
+    Branch, BranchPrice, BranchStock, CashClosing, DiningTable, OpenBill, Product, ProductBatch, Purchase, Setting,
+    StockAdjustment, StockTransfer, Supplier, Transaction, User,
 };
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -239,7 +239,41 @@ async fn transfers_move_stock_and_expiry_dates(app: Application) -> laravel::Res
         .json(send(15))
         .await
         .assert_redirect_to("/stock-transfers");
-    assert_eq!(stock(&shop).await?, (30, 5, 25));
+    let transfer = StockTransfer::query()
+        .with(StockTransfer::items)
+        .first_or_fail()
+        .await?;
+    let received = |qty: i64| json!({ "received": { transfer.items[0].id.to_string(): qty } });
+    let receive = format!("/stock-transfers/{}/receive", transfer.id);
+    assert_eq!(stock(&shop).await?, (15, 5, 10));
+    app.get("/dashboard")
+        .acting_as(&shop.budi)
+        .await
+        .assert_inertia()
+        .equals("incoming", 1);
+
+    app.post(&receive)
+        .acting_as(&shop.ani)
+        .json(received(15))
+        .await
+        .assert_not_found();
+    app.post(&receive)
+        .acting_as(&shop.budi)
+        .json(received(16))
+        .await
+        .assert_invalid(&["received"]);
+    app.post(&receive)
+        .acting_as(&shop.budi)
+        .json(received(13))
+        .await
+        .assert_redirect_to("/stock-transfers");
+    assert_eq!(stock(&shop).await?, (28, 5, 23));
+    app.post(&receive)
+        .acting_as(&shop.budi)
+        .json(received(13))
+        .await
+        .assert_invalid(&["transfer"]);
+    assert_eq!(stock(&shop).await?, (28, 5, 23));
 
     let batches = ProductBatch::query()
         .order_by(ProductBatch::branch_id)
@@ -260,7 +294,7 @@ async fn transfers_move_stock_and_expiry_dates(app: Application) -> laravel::Res
     );
     assert_eq!(
         StockAdjustment::query().sum(StockAdjustment::qty_change).await?,
-        Some(0)
+        Some(-2)
     );
 
     Ok(())
@@ -424,6 +458,139 @@ async fn branches_with_staff_stay_active(app: Application) -> laravel::Result<()
             .branch_id,
         Branch::MAIN
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn cancelled_transfers_come_back_with_their_dates(app: Application) -> laravel::Result<()> {
+    let shop = shop().await?;
+    create!(ProductBatch {
+        product_id: shop.rice.id,
+        expires_at: "2027-01-10".parse::<Date>()?,
+        qty: 20,
+    })
+    .await?;
+    app.post("/stock-transfers")
+        .acting_as(&shop.admin)
+        .json(json!({ "to_branch_id": shop.ubud.id, "items": [{ "product_id": shop.rice.id, "qty": 8 }] }))
+        .await;
+    let transfer = StockTransfer::query().first_or_fail().await?;
+    let cancel = format!("/stock-transfers/{}/cancel", transfer.id);
+
+    app.put(format!("/users/{}", shop.budi.id))
+        .acting_as(&shop.admin)
+        .json(json!({ "name": "Budi", "email": shop.budi.email, "role": "kasir", "branch_id": Branch::MAIN }))
+        .await;
+    app.put(format!("/branches/{}", shop.ubud.id))
+        .acting_as(&shop.admin)
+        .json(json!({ "name": "Ubud", "is_active": false }))
+        .await
+        .assert_invalid(&["is_active"]);
+
+    app.post(&cancel).acting_as(&shop.ani).await.assert_forbidden();
+    app.post(&cancel)
+        .acting_as(&shop.admin)
+        .await
+        .assert_redirect_to("/stock-transfers");
+    assert_eq!(stock(&shop).await?, (30, 20, 10));
+    assert_eq!(ProductBatch::query().sum(ProductBatch::qty).await?, Some(20));
+    app.post(&cancel)
+        .acting_as(&shop.admin)
+        .json(json!({}))
+        .await
+        .assert_invalid(&["transfer"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn goods_on_the_way_still_count_in_the_average_cost(app: Application) -> laravel::Result<()> {
+    let shop = shop().await?;
+    let supplier = Supplier::factory().create().await?;
+    app.post("/stock-transfers")
+        .acting_as(&shop.admin)
+        .json(json!({ "to_branch_id": shop.ubud.id, "items": [{ "product_id": shop.rice.id, "qty": 20 }] }))
+        .await;
+    app.post("/purchases")
+        .acting_as(&shop.admin)
+        .json(json!({
+            "supplier_id": supplier.id,
+            "ordered_at": laravel::time::today().to_string(),
+            "receive_now": true,
+            "items": [{ "product_id": shop.rice.id, "qty": 10, "cost": 10_000 }],
+        }))
+        .await;
+
+    assert_eq!(Product::query().first_or_fail().await?.cost, 7_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_branch_can_sell_at_its_own_price(app: Application) -> laravel::Result<()> {
+    let shop = shop().await?;
+    update!(Product::query().filter(Product::id.eq(shop.rice.id)) {
+        wholesale_min_qty: Some(3),
+        wholesale_price: Some(9_000),
+    })
+    .await?;
+    let save = |price: Value| {
+        json!({
+            "sku": "BERAS", "name": "Beras", "price": 10_000, "cost": 6_000, "stock": 20, "is_active": true,
+            "wholesale_min_qty": 3, "wholesale_price": 9_000,
+            "branch_prices": { shop.ubud.id.to_string(): price, Branch::MAIN.to_string(): null },
+        })
+    };
+    let page = format!("/products/{}", shop.rice.id);
+
+    app.put(&page)
+        .acting_as(&shop.admin)
+        .json(save(json!(-1)))
+        .await
+        .assert_invalid(&["branch_prices"]);
+    app.put(&page)
+        .acting_as(&shop.admin)
+        .json(save(json!(12_000)))
+        .await
+        .assert_redirect_to("/products");
+    app.get("/kasir")
+        .acting_as(&shop.budi)
+        .await
+        .assert_inertia()
+        .equals("products.0.price", 12_000);
+    app.get("/kasir")
+        .acting_as(&shop.ani)
+        .await
+        .assert_inertia()
+        .equals("products.0.price", 10_000);
+    app.get(format!("{page}/edit"))
+        .with_session(json!({ "branch_id": shop.ubud.id }))
+        .acting_as(&shop.admin)
+        .await
+        .assert_inertia()
+        .equals("product.price", 10_000)
+        .equals("branchPrices.1.price", 12_000);
+
+    for (qty, total) in [(1, 12_000), (3, 27_000)] {
+        app.post("/kasir")
+            .acting_as(&shop.budi)
+            .json(cart(&shop, qty))
+            .await
+            .assert_ok();
+        assert_eq!(latest_sale().await?.total, total);
+    }
+
+    app.put(&page).acting_as(&shop.admin).json(save(json!(8_000))).await;
+    app.post("/kasir")
+        .acting_as(&shop.budi)
+        .json(cart(&shop, 3))
+        .await
+        .assert_ok();
+    assert_eq!(latest_sale().await?.total, 24_000);
+
+    app.put(&page).acting_as(&shop.admin).json(save(Value::Null)).await;
+    assert!(!BranchPrice::query().exists().await?);
 
     Ok(())
 }
