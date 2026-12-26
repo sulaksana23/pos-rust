@@ -8,7 +8,9 @@ import type { SharedProps } from '../../types';
 
 type SupplierOption = { id: number; name: string };
 type ProductOption = { id: number; label: string; cost: number; stock: number };
-type ItemRow = { product_id: string; qty: number; cost: number };
+type ItemRow = { product_id: string; qty: number; cost: number; expires_at: string };
+
+const emptyItem: ItemRow = { product_id: '', qty: 1, cost: 0, expires_at: '' };
 
 export default function Create({ suppliers, products }: { suppliers: SupplierOption[]; products: ProductOption[] }) {
     const { today } = usePage<SharedProps>().props;
@@ -17,7 +19,7 @@ export default function Create({ suppliers, products }: { suppliers: SupplierOpt
     const [dueDate, setDueDate] = useState('');
     const [note, setNote] = useState('');
     const [receiveNow, setReceiveNow] = useState(false);
-    const [items, setItems] = useState<ItemRow[]>([{ product_id: '', qty: 1, cost: 0 }]);
+    const [items, setItems] = useState<ItemRow[]>([emptyItem]);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
 
@@ -50,6 +52,7 @@ export default function Create({ suppliers, products }: { suppliers: SupplierOpt
                     product_id: Number(item.product_id),
                     qty: item.qty,
                     cost: item.cost,
+                    expires_at: item.expires_at || null,
                 })),
             },
             {
@@ -148,7 +151,7 @@ export default function Create({ suppliers, products }: { suppliers: SupplierOpt
                             <h3 className="text-[13px] font-semibold text-slate-800">Barang</h3>
                             <button
                                 type="button"
-                                onClick={() => setItems([...items, { product_id: '', qty: 1, cost: 0 }])}
+                                onClick={() => setItems([...items, emptyItem])}
                                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
                             >
                                 <Icon name="plus" className="h-3.5 w-3.5" /> Tambah baris
@@ -206,6 +209,18 @@ export default function Create({ suppliers, products }: { suppliers: SupplierOpt
                                             }
                                             className={`${inputClass} tabular-nums`}
                                             required
+                                        />
+                                    </div>
+                                    <div className="w-36">
+                                        <label htmlFor={`expires-${index}`} className={labelClass}>
+                                            Kedaluwarsa
+                                        </label>
+                                        <input
+                                            id={`expires-${index}`}
+                                            type="date"
+                                            value={item.expires_at}
+                                            onChange={(event) => updateItem(index, { expires_at: event.target.value })}
+                                            className={`${inputClass} tabular-nums`}
                                         />
                                     </div>
                                     <div className="w-24 pb-2 text-right text-xs font-medium tabular-nums text-slate-700">

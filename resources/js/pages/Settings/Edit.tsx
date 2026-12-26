@@ -11,6 +11,7 @@ type Settings = {
     store_phone: string;
     receipt_footer: string;
     timezone: string;
+    require_shift: boolean;
     default_tax_rate: string;
     loyalty_earn_per: number;
     loyalty_point_value: number;
@@ -35,6 +36,7 @@ export default function Edit({
         store_phone: settings.store_phone,
         receipt_footer: settings.receipt_footer,
         timezone: settings.timezone,
+        require_shift: settings.require_shift,
         default_tax_rate: settings.default_tax_rate,
         loyalty_earn_per: String(settings.loyalty_earn_per),
         loyalty_point_value: String(settings.loyalty_point_value),
@@ -172,6 +174,15 @@ export default function Edit({
                             </p>
                             {errors.timezone && <p className="mt-1 text-[11px] text-rose-600">{errors.timezone}</p>}
                         </div>
+                        <label className="flex items-center gap-2 text-xs text-slate-700">
+                            <input
+                                type="checkbox"
+                                checked={form.require_shift}
+                                onChange={(event) => setForm({ ...form, require_shift: event.target.checked })}
+                                className="h-4 w-4 rounded border-slate-300 text-cyan-600"
+                            />
+                            Kasir wajib buka shift sebelum mencatat penjualan
+                        </label>
                     </div>
                 </div>
 

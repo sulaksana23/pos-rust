@@ -3,7 +3,7 @@
 [English](README.md) | Bahasa Indonesia
 
 [![CI](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml)
-[![Versi](https://img.shields.io/badge/versi-0.3.0-0891b2)](CHANGELOG.md)
+[![Versi](https://img.shields.io/badge/versi-0.4.0-0891b2)](CHANGELOG.md)
 
 Aplikasi kasir untuk kafe dan restoran: kasir, pesan mandiri lewat QR meja, layar dapur, stok, pembelian, dan laporan. Dibuat dengan Laravel for Rust, React, dan PostgreSQL.
 
@@ -42,6 +42,18 @@ Pelanggan memindai QR di meja, memilih menu dan varian, lalu memantau status pes
 ![Menu, pilihan varian, dan status pesanan di ponsel](docs/images/pesan-mandiri.png)
 
 ![Kartu QR meja siap cetak](docs/images/qr.png)
+
+### Shift kasir
+
+Setiap kasir membuka shift dengan uang awal dan menutupnya dengan uang yang dihitung. Selisihnya langsung terlihat per orang.
+
+![Shift kasir yang sedang berjalan](docs/images/shift.png)
+
+### Kedaluwarsa
+
+Catat tanggal saat barang datang, lihat yang sudah atau hampir lewat, dan keluarkan dari stok. Sisa per tanggal adalah perkiraan dengan anggapan barang terlama terjual lebih dulu.
+
+![Barang yang sudah dan hampir kedaluwarsa](docs/images/kedaluwarsa.png)
 
 ### Dapur
 
@@ -120,9 +132,10 @@ Tersedia juga: penyesuaian stok dengan impor dan ekspor CSV, printer termal ESC/
 | --- | --- | --- |
 | Dashboard, kasir, pesanan terbuka, reservasi, dapur | Ya | Ya |
 | Pelanggan dan pembayaran kasbon | Ya | Ya |
+| Shift kasir | Semua | Miliknya sendiri |
 | Riwayat transaksi | Semua | Miliknya sendiri |
 | Void, retur, dan tukar barang | Ya | Tidak |
-| Produk, stok, supplier, dan pembelian | Ya | Tidak |
+| Produk, stok, kedaluwarsa, supplier, dan pembelian | Ya | Tidak |
 | Laporan, beban, dan tutup kasir | Ya | Tidak |
 | Pengguna, pengaturan, log, dan backup | Ya | Tidak |
 
@@ -192,7 +205,7 @@ Masuk dengan `admin@pos.test` dan kata sandi `password`.
 | --- | --- |
 | `cargo run -- reverb:start` | Menjalankan kabar langsung untuk layar dapur |
 | `cargo run -- schedule:work` | Menjalankan backup harian terjadwal |
-| `cargo test` | Menjalankan 181 tes; perlu PostgreSQL |
+| `cargo test` | Menjalankan 189 tes; perlu PostgreSQL |
 | `cargo clippy --all-targets` | Memeriksa kode Rust |
 | `npm run check` | Memeriksa format dan tipe tampilan |
 | `npm run build` | Membangun tampilan untuk produksi |

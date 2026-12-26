@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::inertia::{self, Page, props};
@@ -9,9 +9,10 @@ use laravel::validation::{Rule, Rules, invalid};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::actions::expiry;
 use crate::models::{
-    ActivityLog, PaymentMethod, Product, Purchase, PurchaseItem, PurchasePayment, PurchaseStatus, StockAdjustment,
-    StockAdjustmentReason, Supplier, User,
+    ActivityLog, PaymentMethod, Product, ProductBatch, Purchase, PurchaseItem, PurchasePayment, PurchaseStatus,
+    StockAdjustment, StockAdjustmentReason, Supplier, User,
 };
 use crate::support::clock::StoreClock;
 use crate::support::money;
@@ -56,6 +57,14 @@ pub struct PurchaseItemForm {
     pub qty: i64,
     #[validate(required, min_value(0), max_value(100_000_000))]
     pub cost: i64,
+    pub expires_at: Option<Date>,
+}
+
+/// Expiry dates read off the goods when they arrive, by purchase item.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ReceiveForm {
+    pub expires: Option<HashMap<u64, Option<Date>>>,
 }
 
 #[laravel::input]
@@ -236,6 +245,7 @@ pub async fn store(
                 qty: row.qty,
                 cost: row.cost,
                 subtotal,
+                expires_at: row.expires_at,
             })
             .await?;
         }
@@ -295,6 +305,8 @@ pub async fn show(purchase: Purchase) -> laravel::Result<Page> {
             "qty": item.qty,
             "cost": item.cost,
             "subtotal": item.subtotal,
+            "id": item.id,
+            "expires_at": item.expires_at.map(|date| date.to_string()),
         })).collect::<Vec<_>>(),
         "payments": purchase.payments.iter().map(|payment| json!({
             "paid_at": payment.paid_at.to_string(),
@@ -315,7 +327,13 @@ pub async fn show(purchase: Purchase) -> laravel::Result<Page> {
 }
 
 /// Receives the goods: stock goes up and the product cost becomes a weighted average.
-pub async fn receive(Authenticated(user): Authenticated<User>, purchase: Purchase) -> laravel::Result<Redirect> {
+pub async fn receive(
+    Authenticated(user): Authenticated<User>,
+    purchase: Purchase,
+    Valid(form): Valid<ReceiveForm>,
+) -> laravel::Result<Redirect> {
+    let expires = form.expires.unwrap_or_default();
+
     let received = db::transaction(async |_| {
         let Some(locked) = Purchase::query()
             .filter(Purchase::id.eq(purchase.id))
@@ -328,6 +346,14 @@ pub async fn receive(Authenticated(user): Authenticated<User>, purchase: Purchas
 
         if locked.status != PurchaseStatus::Ordered {
             return Ok(false);
+        }
+
+        for (item_id, expires_at) in &expires {
+            update!(PurchaseItem::query()
+                .filter(PurchaseItem::id.eq(*item_id) & PurchaseItem::purchase_id.eq(locked.id)) {
+                expires_at: *expires_at,
+            })
+            .await?;
         }
 
         receive_locked(locked.id, user.id).await?;
@@ -452,6 +478,7 @@ async fn receive_locked(purchase_id: u64, user_id: u64) -> laravel::Result<()> {
             .lock_for_update()
             .first_or_fail()
             .await?;
+        expiry::settle(&product).await?;
         let before = product.stock;
         let base = before.max(0);
         let after = before + item.qty;
@@ -478,6 +505,16 @@ async fn receive_locked(purchase_id: u64, user_id: u64) -> laravel::Result<()> {
             note: format!("Pembelian {}", purchase.code),
         })
         .await?;
+
+        if let Some(expires_at) = item.expires_at {
+            create!(ProductBatch {
+                product_id: product.id,
+                purchase_id: Some(purchase.id),
+                expires_at,
+                qty: item.qty,
+            })
+            .await?;
+        }
     }
 
     update!(Purchase::query().filter(Purchase::id.eq(purchase.id)) {

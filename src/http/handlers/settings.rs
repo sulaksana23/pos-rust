@@ -8,12 +8,13 @@ use crate::models::setting::TIMEZONES;
 use crate::models::{ActivityLog, Setting, User};
 
 /// Every key managed on the settings screen, in the order they are stored.
-const KEYS: [&str; 13] = [
+const KEYS: [&str; 14] = [
     "store_name",
     "store_address",
     "store_phone",
     "receipt_footer",
     "timezone",
+    "require_shift",
     "default_tax_rate",
     "loyalty_earn_per",
     "loyalty_point_value",
@@ -37,6 +38,7 @@ pub struct SettingForm {
     pub receipt_footer: Option<String>,
     #[validate(required, one_of(["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"]))]
     pub timezone: String,
+    pub require_shift: Option<bool>,
     #[validate(required, min_value(0), max_value(100))]
     pub default_tax_rate: Decimal,
     #[validate(min_value(0), max_value(100_000_000))]
@@ -76,6 +78,10 @@ impl SettingForm {
             ("store_phone", Self::cleaned(&self.store_phone)),
             ("receipt_footer", Self::cleaned(&self.receipt_footer)),
             ("timezone", self.timezone.clone()),
+            (
+                "require_shift",
+                if self.require_shift.unwrap_or(false) { "1" } else { "0" }.to_owned(),
+            ),
             ("default_tax_rate", self.default_tax_rate.normalized().to_string()),
             ("loyalty_earn_per", self.loyalty_earn_per.unwrap_or(0).to_string()),
             ("loyalty_point_value", self.loyalty_point_value.unwrap_or(0).to_string()),
@@ -118,6 +124,7 @@ pub async fn edit() -> laravel::Result<Page> {
         "store_phone": Setting::get("store_phone").await?.unwrap_or_default(),
         "receipt_footer": receipt_footer,
         "timezone": Setting::timezone().await?,
+        "require_shift": Setting::require_shift().await?,
         "default_tax_rate": Setting::default_tax_rate().await?.normalized().to_string(),
         "loyalty_earn_per": Setting::loyalty_earn_per().await?,
         "loyalty_point_value": Setting::loyalty_point_value().await?,

@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
+use crate::actions::expiry;
 use crate::actions::reports::csv_line;
 use crate::models::{Product, StockAdjustment, StockAdjustmentReason, User};
 use crate::support::clock::StoreClock;
@@ -188,6 +189,10 @@ pub async fn store(
             return Ok(Some(
                 "Tidak ada perubahan stok. Isi jumlah yang berbeda dari stok sekarang.".to_owned(),
             ));
+        }
+
+        if after > before {
+            expiry::settle(&product).await?;
         }
 
         update!(Product::query().filter(Product::id.eq(product.id)) { stock: after }).await?;
@@ -389,6 +394,10 @@ pub async fn import(
             if *after == before {
                 skipped += 1;
                 continue;
+            }
+
+            if *after > before {
+                expiry::settle(product).await?;
             }
 
             update!(Product::query().filter(Product::id.eq(product.id)) { stock: *after }).await?;

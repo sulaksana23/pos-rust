@@ -3,7 +3,7 @@
 English | [Bahasa Indonesia](README.id.md)
 
 [![CI](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.3.0-0891b2)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.4.0-0891b2)](CHANGELOG.md)
 
 A point of sale for cafes and restaurants: cashier, table QR ordering, kitchen board, stock, purchasing and reports. Built with Laravel for Rust, React and PostgreSQL. The interface is in Indonesian.
 
@@ -42,6 +42,18 @@ Customers scan the QR code on their table, choose items and options, and follow 
 ![Menu, options and order status on a phone](docs/images/pesan-mandiri.png)
 
 ![Table QR card ready to print](docs/images/qr.png)
+
+### Cashier shifts
+
+Each cashier opens a shift with a starting float and closes it with the cash they counted. The difference shows per person.
+
+![A cashier shift in progress](docs/images/shift.png)
+
+### Expiry dates
+
+Record dates as goods arrive, see what has expired or soon will, and take it out of stock. The quantity left per date is an estimate that assumes the oldest goods sell first.
+
+![Expired and soon to expire goods](docs/images/kedaluwarsa.png)
 
 ### Kitchen
 
@@ -120,9 +132,10 @@ Also included: stock adjustments with CSV import and export, ESC/POS thermal pri
 | --- | --- | --- |
 | Dashboard, cashier, open bills, reservations, kitchen | Yes | Yes |
 | Customers and store credit payments | Yes | Yes |
+| Cashier shifts | All | Own only |
 | Sales history | All | Their own |
 | Voids, returns and exchanges | Yes | No |
-| Products, stock, suppliers and purchases | Yes | No |
+| Products, stock, expiry dates, suppliers and purchases | Yes | No |
 | Reports, expenses and cash closing | Yes | No |
 | Users, settings, log and backups | Yes | No |
 
@@ -192,7 +205,7 @@ Sign in with `admin@pos.test` and the password `password`.
 | --- | --- |
 | `cargo run -- reverb:start` | Run live updates for the kitchen board |
 | `cargo run -- schedule:work` | Run the scheduled daily backup |
-| `cargo test` | Run the 181 tests; needs PostgreSQL |
+| `cargo test` | Run the 189 tests; needs PostgreSQL |
 | `cargo clippy --all-targets` | Check the Rust code |
 | `npm run check` | Check frontend formatting and types |
 | `npm run build` | Build the frontend for production |

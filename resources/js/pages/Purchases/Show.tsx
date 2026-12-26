@@ -22,7 +22,14 @@ type PurchaseDetail = {
     created_by: string;
     received_by: string | null;
     received_at: string | null;
-    items: { product_name: string; qty: number; cost: number; subtotal: number }[];
+    items: {
+        id: number;
+        product_name: string;
+        qty: number;
+        cost: number;
+        subtotal: number;
+        expires_at: string | null;
+    }[];
     payments: { paid_at: string; method_label: string; amount: number; cashier: string; note: string | null }[];
 };
 
@@ -46,14 +53,19 @@ export default function Show({
     const [note, setNote] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
+    const [expires, setExpires] = useState<Record<number, string>>(
+        Object.fromEntries(purchase.items.map((item) => [item.id, item.expires_at ?? ''])),
+    );
 
     const inputClass =
         'h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15';
     const labelClass = 'mb-1 block text-[11px] font-medium text-slate-600';
 
     function receive() {
+        const dates = Object.fromEntries(Object.entries(expires).map(([id, date]) => [id, date || null]));
+
         if (window.confirm('Terima barang? Stok produk akan bertambah.')) {
-            router.post(`/purchases/${purchase.id}/receive`, {}, { preserveScroll: true });
+            router.post(`/purchases/${purchase.id}/receive`, { expires: dates }, { preserveScroll: true });
         }
     }
 
@@ -145,9 +157,30 @@ export default function Show({
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {purchase.items.map((item, index) => (
-                                    <tr key={index}>
-                                        <td className="px-3 py-2 font-medium text-slate-800">{item.product_name}</td>
+                                {purchase.items.map((item) => (
+                                    <tr key={item.id}>
+                                        <td className="px-3 py-2 font-medium text-slate-800">
+                                            {item.product_name}
+                                            {purchase.status === 'ordered' ? (
+                                                <label className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-normal text-slate-500">
+                                                    Kedaluwarsa
+                                                    <input
+                                                        type="date"
+                                                        value={expires[item.id]}
+                                                        onChange={(event) =>
+                                                            setExpires({ ...expires, [item.id]: event.target.value })
+                                                        }
+                                                        className="h-7 rounded-md border border-slate-200 px-1.5 tabular-nums text-slate-700"
+                                                    />
+                                                </label>
+                                            ) : (
+                                                item.expires_at && (
+                                                    <span className="block text-[11px] font-normal text-slate-500">
+                                                        Kedaluwarsa {item.expires_at.split('-').reverse().join('/')}
+                                                    </span>
+                                                )
+                                            )}
+                                        </td>
                                         <td className="px-3 py-2 text-right tabular-nums text-slate-600">{item.qty}</td>
                                         <td className="px-3 py-2 text-right tabular-nums text-slate-600">
                                             {rupiah(item.cost)}

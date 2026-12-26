@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import Icon from '../components/Icon';
@@ -28,6 +28,7 @@ type KasirProduct = {
     wholesale_min_qty: number | null;
     wholesale_price: number | null;
     stock: number;
+    has_expired: boolean;
     modifier_groups: ModifierGroup[];
 };
 type OrderTypeOption = { value: string; label: string };
@@ -149,6 +150,7 @@ export default function Kasir({
     tables,
     prefill,
     loyalty,
+    needsShift,
 }: {
     products: KasirProduct[];
     defaultTaxRate: number;
@@ -157,6 +159,7 @@ export default function Kasir({
     tables: { number: string; capacity: number | null }[];
     prefill: { table_number: string | null; customer_name: string | null };
     loyalty: LoyaltyConfig;
+    needsShift: boolean;
 }) {
     const [keyword, setKeyword] = useState('');
     const [activeCategory, setActiveCategory] = useState('all');
@@ -656,6 +659,15 @@ export default function Kasir({
 
             <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_352px]">
                 <div className="flex min-h-0 flex-col">
+                    {needsShift && (
+                        <Link
+                            href="/shifts"
+                            className="mb-2 block rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
+                        >
+                            Shift Anda belum dibuka. <span className="font-semibold underline">Buka shift</span> dulu
+                            agar bisa mencatat penjualan.
+                        </Link>
+                    )}
                     <div className="relative">
                         <Icon
                             name="search"
@@ -767,6 +779,11 @@ export default function Kasir({
                                             <p className="truncate text-[10px] text-slate-400">
                                                 {product.category ?? product.sku}
                                             </p>
+                                            {product.has_expired && (
+                                                <p className="truncate text-[10px] font-semibold text-rose-700">
+                                                    Cek tanggal: ada yang lewat
+                                                </p>
+                                            )}
                                             <div className="mt-1.5 flex items-center justify-between gap-2">
                                                 <p className="text-sm font-semibold text-slate-900 tabular-nums">
                                                     {rupiah(product.price)}

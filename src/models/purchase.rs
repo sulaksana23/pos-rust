@@ -113,6 +113,7 @@ pub struct PurchaseItem {
     pub qty: i64,
     pub cost: i64,
     pub subtotal: i64,
+    pub expires_at: Option<Date>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

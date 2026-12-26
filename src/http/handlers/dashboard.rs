@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::time::civil::Date;
 use serde_json::json;
 
+use crate::actions::expiry;
 use crate::models::{Product, Transaction, TransactionReturn, TransactionStatus, User};
 use crate::support::clock::StoreClock;
 use crate::support::money;
@@ -21,7 +22,7 @@ fn day_label(date: Date) -> &'static str {
     }
 }
 
-pub async fn show(Authenticated(_user): Authenticated<User>) -> laravel::Result<Page> {
+pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let clock = StoreClock::load().await?;
     let today = clock.today();
     let yesterday = today.yesterday()?;
@@ -221,10 +222,28 @@ pub async fn show(Authenticated(_user): Authenticated<User>) -> laravel::Result<
         })
         .collect();
 
+    let expiry = if user.is_admin() {
+        let left = expiry::remaining().await?;
+        let count = |matches: fn(i32) -> bool| {
+            left.iter()
+                .filter(|(batch, _)| matches((batch.expires_at - today).get_days()))
+                .count()
+        };
+
+        Some(json!({
+            "expired": count(|days| days < 0),
+            "soon": count(|days| (0..=expiry::WARNING_DAYS).contains(&days)),
+            "days": expiry::WARNING_DAYS,
+        }))
+    } else {
+        None
+    };
+
     Ok(inertia::render(
         "Dashboard",
         props! {
             stats,
+            expiry,
             weekly,
             weeklyTotal => weekly_total,
             topProducts => top_products,

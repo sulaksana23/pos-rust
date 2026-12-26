@@ -108,6 +108,10 @@ impl Setting {
         Ok(Setting::get("printer_auto_kitchen").await?.as_deref() == Some("1"))
     }
 
+    pub async fn require_shift() -> laravel::Result<bool> {
+        Ok(Setting::get("require_shift").await?.as_deref() == Some("1"))
+    }
+
     async fn whole_number(key: &str) -> laravel::Result<Option<i64>> {
         Ok(Setting::get(key)
             .await?

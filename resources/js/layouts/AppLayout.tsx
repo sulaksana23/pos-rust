@@ -33,6 +33,7 @@ const navigation: NavItem[] = [
         icon: 'user',
         active: (path) => path.startsWith('/customers'),
     },
+    { href: '/shifts', label: 'Shift Kasir', icon: 'clock', active: (path) => path.startsWith('/shifts') },
     { href: '/debts', label: 'Kasbon', icon: 'wallet', active: (path) => path.startsWith('/debts') },
     {
         href: '/categories',
@@ -103,6 +104,13 @@ const navigation: NavItem[] = [
         icon: 'refresh',
         admin: true,
         active: (path) => path.startsWith('/stock-adjustments'),
+    },
+    {
+        href: '/expiry',
+        label: 'Kedaluwarsa',
+        icon: 'calendar-days',
+        admin: true,
+        active: (path) => path.startsWith('/expiry'),
     },
     {
         href: '/users',

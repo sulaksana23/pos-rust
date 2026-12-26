@@ -56,7 +56,9 @@ export default function Dashboard({
     topProducts,
     latestTransactions,
     lowStockProducts,
+    expiry,
 }: {
+    expiry: { expired: number; soon: number; days: number } | null;
     stats: Stat[];
     weekly: WeeklyDay[];
     weeklyTotal: number;
@@ -111,6 +113,21 @@ export default function Dashboard({
                     </Link>
                 </div>
             </div>
+
+            {expiry && expiry.expired + expiry.soon > 0 && (
+                <Link
+                    href="/expiry"
+                    className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
+                >
+                    <Icon name="calendar-days" className="h-4 w-4 shrink-0" />
+                    {[
+                        expiry.expired > 0 && `${expiry.expired} stok sudah kedaluwarsa`,
+                        expiry.soon > 0 && `${expiry.soon} stok akan kedaluwarsa dalam ${expiry.days} hari`,
+                    ]
+                        .filter(Boolean)
+                        .join(', ')}
+                </Link>
+            )}
 
             <div className="mt-3.5 grid grid-cols-2 gap-2.5 xl:grid-cols-4">
                 {stats.map((stat) => (

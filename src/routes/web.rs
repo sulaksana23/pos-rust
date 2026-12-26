@@ -4,8 +4,8 @@ use laravel::routing::resource;
 
 use crate::http::handlers::{
     activity_logs, backups, cash_closings, categories, customers, dashboard, debts, expenses, home, kasir, kitchen,
-    login, logout, modifier_groups, open_bills, products, purchases, register, reports, reservations, self_order,
-    settings, stock_adjustments, suppliers, tables, transactions, users, vouchers,
+    login, logout, modifier_groups, open_bills, product_batches, products, purchases, register, reports, reservations,
+    self_order, settings, shifts, stock_adjustments, suppliers, tables, transactions, users, vouchers,
 };
 use crate::http::middleware::{ensure_active, ensure_admin, throttle_self_order};
 
@@ -49,6 +49,12 @@ pub fn routes(route: &mut Router) {
         route.get("/customers/{customer}", customers::show);
         route.get("/debts", debts::index);
         route.post("/customers/{customer}/debt-payments", debts::store);
+
+        route.get("/shifts", shifts::index);
+        route.post("/shifts", shifts::store);
+        route.get("/shifts/{cashier_shift}", shifts::show);
+        route.post("/shifts/{cashier_shift}/movements", shifts::store_movement);
+        route.post("/shifts/{cashier_shift}/close", shifts::close);
 
         route.get("/reservations", reservations::index);
         route.post("/reservations", reservations::store);
@@ -100,6 +106,10 @@ pub fn routes(route: &mut Router) {
             route.post("/stock-adjustments", stock_adjustments::store);
             route.get("/stock-adjustments/export", stock_adjustments::export);
             route.post("/stock-adjustments/import", stock_adjustments::import);
+            route.get("/expiry", product_batches::index);
+            route.post("/expiry", product_batches::store);
+            route.post("/expiry/{product_batch}/discard", product_batches::discard);
+            route.delete("/expiry/{product_batch}", product_batches::destroy);
             route.get("/backups", backups::index);
             route.post("/backups", backups::store);
             route.get("/backups/{name}", backups::download);

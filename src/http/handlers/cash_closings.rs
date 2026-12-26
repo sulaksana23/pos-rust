@@ -5,10 +5,8 @@ use laravel::time::civil::Date;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
-use crate::models::{
-    ActivityLog, CashClosing, DebtPayment, Expense, PaymentMethod, PurchasePayment, Transaction, TransactionPayment,
-    TransactionReturn, TransactionStatus, User,
-};
+use crate::actions::drawer::{self, Takings};
+use crate::models::{ActivityLog, CashClosing, Expense, PaymentMethod, PurchasePayment, User};
 use crate::support::clock::StoreClock;
 use crate::support::money;
 
@@ -30,85 +28,10 @@ pub struct CashClosingForm {
     pub note: Option<String>,
 }
 
-pub struct CashSummary {
-    pub cash_sales: i64,
-    pub non_cash_sales: i64,
-    pub credit_sales: i64,
-    pub cash_debt_payments: i64,
-    pub cash_refunds: i64,
-    pub cash_expenses: i64,
-    pub transaction_count: i64,
-}
-
-pub async fn summary_for_date(date: Date) -> laravel::Result<CashSummary> {
-    let clock = StoreClock::load().await?;
-    let (start, end) = clock.days(date, date)?;
-
-    let transactions: Vec<Transaction> = Transaction::query()
-        .filter(
-            Transaction::status.eq(TransactionStatus::Completed)
-                & Transaction::created_at.ge(start)
-                & Transaction::created_at.lt(end),
-        )
-        .get()
-        .await?;
-
-    let transaction_ids: Vec<u64> = transactions.iter().map(|transaction| transaction.id).collect();
-
-    let payments: Vec<TransactionPayment> = if transaction_ids.is_empty() {
-        Vec::new()
-    } else {
-        TransactionPayment::query()
-            .filter(TransactionPayment::transaction_id.is_in(&transaction_ids))
-            .get()
-            .await?
-    };
-
-    let cash_tendered: i64 = payments
-        .iter()
-        .filter(|payment| payment.method == PaymentMethod::Cash)
-        .map(|payment| payment.amount)
-        .sum();
-    let cash_change: i64 = transactions.iter().map(|transaction| transaction.change).sum();
-    let cash_sales = cash_tendered - cash_change;
-    let credit_sales: i64 = payments
-        .iter()
-        .filter(|payment| payment.method == PaymentMethod::Credit)
-        .map(|payment| payment.amount)
-        .sum();
-    let non_cash_sales: i64 = payments
-        .iter()
-        .filter(|payment| !matches!(payment.method, PaymentMethod::Cash | PaymentMethod::Credit))
-        .map(|payment| payment.amount)
-        .sum();
-
-    let returns: Vec<TransactionReturn> = TransactionReturn::query()
-        .filter(TransactionReturn::created_at.ge(start) & TransactionReturn::created_at.lt(end))
-        .get()
-        .await?;
-    let returned_ids: Vec<u64> = returns.iter().map(|row| row.transaction_id).collect();
-    let returned_sales: Vec<Transaction> = Transaction::query()
-        .filter(Transaction::id.is_in(&returned_ids))
-        .get()
-        .await?;
-    let cash_refunds: i64 = returns
-        .iter()
-        .filter_map(|row| {
-            let sale = returned_sales.iter().find(|sale| sale.id == row.transaction_id)?;
-
-            Some(row.cash_refund(sale.payment_method))
-        })
-        .sum();
-
-    let cash_debt_payments = DebtPayment::query()
-        .filter(
-            DebtPayment::method.eq(PaymentMethod::Cash)
-                & DebtPayment::created_at.ge(start)
-                & DebtPayment::created_at.lt(end),
-        )
-        .sum(DebtPayment::amount)
-        .await?
-        .unwrap_or(0);
+/// A day's takings, and the cash paid out for expenses and suppliers.
+async fn summary_for_date(date: Date) -> laravel::Result<(Takings, i64)> {
+    let (start, end) = StoreClock::load().await?.days(date, date)?;
+    let takings = drawer::takings(start, end, None).await?;
 
     let supplier_payments = PurchasePayment::query()
         .filter(PurchasePayment::payment_method.eq(PaymentMethod::Cash) & PurchasePayment::paid_at.eq(date))
@@ -125,15 +48,7 @@ pub async fn summary_for_date(date: Date) -> laravel::Result<CashSummary> {
         .sum::<i64>()
         + supplier_payments;
 
-    Ok(CashSummary {
-        cash_sales,
-        non_cash_sales,
-        credit_sales,
-        cash_debt_payments,
-        cash_refunds,
-        cash_expenses,
-        transaction_count: transactions.len() as i64,
-    })
+    Ok((takings, cash_expenses))
 }
 
 pub async fn index(Query(filters): Query<CashClosingFilters>) -> laravel::Result<Page> {
@@ -149,7 +64,7 @@ pub async fn index(Query(filters): Query<CashClosingFilters>) -> laravel::Result
         date = today;
     }
 
-    let summary = summary_for_date(date).await?;
+    let (summary, cash_expenses) = summary_for_date(date).await?;
     let closing = CashClosing::query()
         .filter(CashClosing::date.eq(date))
         .with(CashClosing::user)
@@ -209,7 +124,7 @@ pub async fn index(Query(filters): Query<CashClosingFilters>) -> laravel::Result
                 "credit_sales": summary.credit_sales,
                 "cash_debt_payments": summary.cash_debt_payments,
                 "cash_refunds": summary.cash_refunds,
-                "cash_expenses": summary.cash_expenses,
+                "cash_expenses": cash_expenses,
                 "transaction_count": summary.transaction_count,
             }),
             closing => closing_payload,
@@ -242,10 +157,9 @@ pub async fn store(
         laravel::validation::invalid!(date => "Tanggal ini sudah ditutup. Pilih tanggal lain.");
     }
 
-    let summary = summary_for_date(date).await?;
-    let expected = form.opening_cash + summary.cash_sales + summary.cash_debt_payments
-        - summary.cash_refunds
-        - summary.cash_expenses;
+    let (summary, cash_expenses) = summary_for_date(date).await?;
+    let expected =
+        form.opening_cash + summary.cash_sales + summary.cash_debt_payments - summary.cash_refunds - cash_expenses;
     let difference = form.counted_cash - expected;
     let status = if difference == 0 {
         "sesuai"
@@ -266,7 +180,7 @@ pub async fn store(
         cash_sales: summary.cash_sales,
         cash_debt_payments: summary.cash_debt_payments,
         cash_refunds: summary.cash_refunds,
-        cash_expenses: summary.cash_expenses,
+        cash_expenses,
         expected_cash: expected,
         counted_cash: form.counted_cash,
         difference,

@@ -2,6 +2,23 @@
 
 Nomor versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## 0.4.0 - 2026-12-26
+
+### Baru
+
+- Shift per kasir: uang awal, uang masuk dan keluar laci, lalu selisih saat shift ditutup. Di Pengaturan, kasir bisa diwajibkan membuka shift sebelum mencatat penjualan.
+- Tanggal kedaluwarsa per barang masuk, diisi saat membuat atau menerima pembelian, atau untuk stok yang sudah ada.
+- Halaman Kedaluwarsa untuk melihat dan membuang barang yang lewat tanggal, dengan peringatan di Dashboard dan tanda di layar Kasir.
+
+### Perlu diketahui
+
+- Sisa stok per tanggal adalah perkiraan: barang dengan tanggal terlama dianggap terjual lebih dulu.
+- Uang masuk dan keluar laci hanya memengaruhi shift, tidak masuk Tutup Kasir harian atau Arus Kas.
+
+### Saat memperbarui
+
+- Buat backup dulu, lalu jalankan `laravel migrate`.
+
 ## 0.3.0 - 2026-12-26
 
 ### Baru

@@ -1,11 +1,14 @@
+use std::collections::HashSet;
+
 use laravel::inertia::{self, Page, props};
 use laravel::numeric::Decimal;
 use laravel::prelude::*;
+use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::actions::kitchen;
 use crate::actions::open_bills as open_bill_actions;
 use crate::actions::sales::{self, Payment, Sale, SaleLine};
+use crate::actions::{drawer, expiry, kitchen};
 use crate::config::pos::Pos;
 use crate::http::handlers::open_bills::bill_payload;
 use crate::http::handlers::tables::active_tables;
@@ -119,6 +122,7 @@ struct KasirProduct {
     wholesale_min_qty: Option<i64>,
     wholesale_price: Option<i64>,
     stock: i64,
+    has_expired: bool,
     modifier_groups: Vec<ModifierGroupPayload>,
 }
 
@@ -151,7 +155,17 @@ pub struct KasirFilters {
 }
 
 #[laravel::auth::page(home)]
-pub async fn index(Query(filters): Query<KasirFilters>) -> laravel::Result<Page> {
+pub async fn index(
+    Authenticated(cashier): Authenticated<User>,
+    Query(filters): Query<KasirFilters>,
+) -> laravel::Result<Page> {
+    let today = StoreClock::load().await?.today();
+    let expired: HashSet<u64> = expiry::remaining()
+        .await?
+        .iter()
+        .filter(|(batch, _)| batch.expires_at < today)
+        .map(|(batch, _)| batch.product_id)
+        .collect();
     let mut products: Vec<KasirProduct> = Vec::new();
 
     for product in Product::query()
@@ -173,6 +187,7 @@ pub async fn index(Query(filters): Query<KasirFilters>) -> laravel::Result<Page>
             wholesale_min_qty: product.wholesale_min_qty,
             wholesale_price: product.wholesale_price,
             stock: product.stock,
+            has_expired: expired.contains(&product.id),
             modifier_groups,
         });
     }
@@ -228,6 +243,7 @@ pub async fn index(Query(filters): Query<KasirFilters>) -> laravel::Result<Page>
             orderTypes => order_types,
             openBills => open_bills,
             tables,
+            needsShift => Setting::require_shift().await? && drawer::open_shift_of(cashier.id).await?.is_none(),
             prefill => serde_json::json!({
                 "table_number": prefill_table,
                 "customer_name": prefill_customer,
@@ -287,6 +303,10 @@ pub async fn store(
     Authenticated(cashier): Authenticated<User>,
     Valid(input): Valid<NewSale>,
 ) -> laravel::Result<Json<SaleReceipt>> {
+    if Setting::require_shift().await? && drawer::open_shift_of(cashier.id).await?.is_none() {
+        invalid!(shift => "Buka shift dulu sebelum mencatat penjualan.");
+    }
+
     let clock = StoreClock::load().await?;
     let table_number = open_bill_actions::ensure_table_number(input.table_number.as_deref(), false, "").await?;
     let open_bill_id = input.open_bill_id;
