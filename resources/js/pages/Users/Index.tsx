@@ -1,10 +1,10 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Icon from '../../components/Icon';
 import Pagination from '../../components/Pagination';
 import AppLayout from '../../layouts/AppLayout';
-import type { Paginator } from '../../types';
+import type { Paginator, SharedProps } from '../../types';
 
 type UserRow = {
     id: number;
@@ -12,6 +12,7 @@ type UserRow = {
     email: string;
     role: 'admin' | 'kasir';
     role_label: string;
+    branch: string;
     active: boolean;
     transactions_count: number;
     created_at: string;
@@ -31,6 +32,7 @@ export default function Index({
     role: string | null;
 }) {
     const [query, setQuery] = useState(q ?? '');
+    const { branches } = usePage<SharedProps>().props;
     const [selectedRole, setSelectedRole] = useState(role ?? '');
 
     const inputClass =
@@ -164,6 +166,9 @@ export default function Index({
                                     >
                                         {user.role_label}
                                     </span>
+                                    {branches.length > 1 && (
+                                        <span className="ml-2 text-[11px] text-slate-500">{user.branch}</span>
+                                    )}
                                 </td>
                                 <td className="px-3 py-2 text-center">
                                     <span

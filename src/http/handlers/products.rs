@@ -6,7 +6,8 @@ use laravel::validation::{Rule, Rules, ValidRequest};
 use serde::Serialize;
 use serde_json::json;
 
-use crate::models::{ActivityLog, Category, Product, StockAdjustment, StockAdjustmentReason, User};
+use crate::actions::stock;
+use crate::models::{ActivityLog, Branch, Category, Product, StockAdjustment, StockAdjustmentReason, User};
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -90,6 +91,8 @@ impl ProductForm {
 struct ProductRow {
     #[serde(flatten)]
     product: Product,
+    /// Stock over every branch; `product.stock` is only this branch's.
+    stock_total: i64,
     is_low_stock: bool,
     has_transactions: bool,
 }
@@ -100,6 +103,7 @@ pub async fn index(Query(filters): Query<ProductFilters>) -> laravel::Result<Pag
         .as_deref()
         .map(|term| Product::name.contains(term) | Product::sku.contains(term) | Product::barcode.contains(term));
 
+    let levels = stock::levels().await?;
     let products = Product::query()
         .with_exists(Product::transaction_items)
         .filter(search)
@@ -109,18 +113,27 @@ pub async fn index(Query(filters): Query<ProductFilters>) -> laravel::Result<Pag
         .paginate(10)
         .await?
         .with_query_string()
-        .map(|product| ProductRow {
-            is_low_stock: product.is_low_stock(),
-            has_transactions: product.transaction_items.exists(),
-            product,
+        .map(|product| {
+            let stock_total = product.stock;
+            let product = levels.apply(product);
+
+            ProductRow {
+                stock_total,
+                is_low_stock: product.is_low_stock(),
+                has_transactions: product.transaction_items.exists(),
+                product,
+            }
         });
 
     let summary = serde_json::json!({
         "total": Product::query().count().await?,
         "low": Product::query()
-            .filter(Product::active() & Product::stock.le(Product::stock_alert))
-            .count()
-            .await?,
+            .filter(Product::active())
+            .get()
+            .await?
+            .into_iter()
+            .filter(|product| levels.of(product) <= product.stock_alert)
+            .count(),
         "inactive": Product::query().filter(Product::is_active.eq(false)).count().await?,
     });
 
@@ -139,6 +152,7 @@ pub struct LabelFilters {
 
 /// Barcode label sheet; products without a barcode are labelled with their SKU.
 pub async fn labels(Query(filters): Query<LabelFilters>) -> laravel::Result<Page> {
+    let levels = stock::levels().await?;
     let products: Vec<serde_json::Value> = Product::query()
         .filter(Product::active())
         .order_by(Product::name)
@@ -151,7 +165,7 @@ pub async fn labels(Query(filters): Query<LabelFilters>) -> laravel::Result<Page
                 "name": product.name,
                 "code": product.barcode.as_ref().unwrap_or(&product.sku),
                 "price": product.price,
-                "stock": product.stock,
+                "stock": levels.of(product),
             })
         })
         .collect();
@@ -172,13 +186,14 @@ pub async fn create() -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(input): Valid<ProductForm>) -> laravel::Result<Redirect> {
-    create!(Product {
+    let product = create!(Product {
         cost: input.cost.unwrap_or(0),
         stock_alert: input.stock_alert.unwrap_or(5),
         is_active: input.is_active.unwrap_or(true),
         ..&input
     })
     .await?;
+    stock::shift(Branch::current_id(), product.id, input.stock).await?;
 
     inertia::flash("success", "Produk berhasil ditambahkan.")?;
 
@@ -187,6 +202,7 @@ pub async fn store(Valid(input): Valid<ProductForm>) -> laravel::Result<Redirect
 
 pub async fn edit(product: Product) -> laravel::Result<Page> {
     let category_options = category_names(product.category.as_deref()).await?;
+    let product = stock::levels().await?.apply(product);
 
     Ok(inertia::render(
         "Products/Edit",
@@ -199,7 +215,7 @@ pub async fn update(
     product: Product,
     input: ValidRequest<ProductForm>,
 ) -> laravel::Result<Redirect> {
-    let (form, request) = input.into_parts();
+    let (mut form, request) = input.into_parts();
     let ip = request.ip().to_string();
     let new_price = form.price;
     let new_cost = form.cost.unwrap_or(0);
@@ -212,7 +228,8 @@ pub async fn update(
             .first_or_fail()
             .await?;
 
-        let stock_before = locked.stock;
+        let stock_before = stock::here(&locked).await?;
+        form.stock = locked.stock + new_stock - stock_before;
         let price_before = locked.price;
         let cost_before = locked.cost;
 
@@ -223,6 +240,7 @@ pub async fn update(
             ..&form
         })
         .await?;
+        stock::shift(Branch::current_id(), locked.id, new_stock - stock_before).await?;
 
         if new_price != price_before || new_cost != cost_before {
             ActivityLog::record(
@@ -241,6 +259,7 @@ pub async fn update(
 
         if new_stock != stock_before {
             create!(StockAdjustment {
+                branch_id: Branch::current_id(),
                 product_id: locked.id,
                 user_id: user.id,
                 qty_before: stock_before,

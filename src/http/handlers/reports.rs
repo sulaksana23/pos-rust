@@ -50,6 +50,7 @@ pub async fn index(Query(filters): Query<ReportFilters>) -> laravel::Result<Page
             byCashier => report["byCashier"].clone(),
             byPaymentMethod => report["byPaymentMethod"].clone(),
             expensesByCategory => report["expensesByCategory"].clone(),
+            byBranch => reports::by_branch(from, to).await?,
             from => from.to_string(),
             to => to.to_string(),
         },

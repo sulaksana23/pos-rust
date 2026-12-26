@@ -7,6 +7,8 @@ use crate::models::{Customer, PaymentMethod, User};
 #[model]
 pub struct DebtPayment {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub customer_id: Option<u64>,
     pub user_id: u64,
     pub method: PaymentMethod,

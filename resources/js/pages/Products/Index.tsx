@@ -20,6 +20,7 @@ type ProductRow = {
     wholesale_price: number | null;
     is_active: boolean;
     is_low_stock: boolean;
+    stock_total: number;
     has_transactions: boolean;
 };
 
@@ -192,6 +193,11 @@ export default function Index({
                                         ) : (
                                             <span className={product.is_active ? 'text-slate-700' : 'text-slate-400'}>
                                                 {product.stock}
+                                            </span>
+                                        )}
+                                        {product.stock_total !== product.stock && (
+                                            <span className="block text-[10px] text-slate-500">
+                                                Semua cabang {product.stock_total}
                                             </span>
                                         )}
                                     </td>

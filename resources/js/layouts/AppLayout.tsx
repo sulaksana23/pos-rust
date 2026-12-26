@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import BranchSwitcher from '../components/BranchSwitcher';
 import Flash from '../components/Flash';
 import Icon, { type IconName } from '../components/Icon';
 import type { SharedProps } from '../types';
@@ -106,11 +107,25 @@ const navigation: NavItem[] = [
         active: (path) => path.startsWith('/stock-adjustments'),
     },
     {
+        href: '/stock-transfers',
+        label: 'Kirim Stok',
+        icon: 'arrows-right-left',
+        admin: true,
+        active: (path) => path.startsWith('/stock-transfers'),
+    },
+    {
         href: '/expiry',
         label: 'Kedaluwarsa',
         icon: 'calendar-days',
         admin: true,
         active: (path) => path.startsWith('/expiry'),
+    },
+    {
+        href: '/branches',
+        label: 'Cabang',
+        icon: 'grid',
+        admin: true,
+        active: (path) => path.startsWith('/branches'),
     },
     {
         href: '/users',
@@ -238,10 +253,13 @@ export default function AppLayout({
                         <h1 className="truncate text-[13px] font-semibold tracking-tight text-slate-900">{title}</h1>
                     </div>
                     {user && (
-                        <span className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-500">
-                            <Icon name="user" className="h-3.5 w-3.5 text-cyan-600" />
-                            {user.name}
-                        </span>
+                        <div className="flex min-w-0 items-center gap-2">
+                            <BranchSwitcher />
+                            <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-500">
+                                <Icon name="user" className="h-3.5 w-3.5 text-cyan-600" />
+                                <span className={props.branches.length > 1 ? 'hidden sm:inline' : ''}>{user.name}</span>
+                            </span>
+                        </div>
                     )}
                 </header>
 

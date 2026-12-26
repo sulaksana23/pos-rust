@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use laravel::view::View;
 use serde_json::json;
 
-use crate::models::{PaymentMethod, Setting, Transaction, TransactionPolicy, User};
+use crate::models::{Branch, PaymentMethod, Setting, Transaction, TransactionPolicy, User};
 use crate::support::clock::StoreClock;
 
 /// The printable 80mm receipt.
@@ -46,6 +46,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, mut transaction: Tra
         "transactions.receipt",
         data! {
             store_name => Setting::store_name().await?,
+            branch => if Branch::has_several().await? { Some(Branch::current().await?.name) } else { None },
             transaction => &transaction,
             date => clock.stamp(transaction.created_at),
             cashier => &transaction.user.name,

@@ -1,13 +1,13 @@
 use laravel::http::UploadedFile;
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::actions::expiry;
 use crate::actions::reports::csv_line;
-use crate::models::{Product, StockAdjustment, StockAdjustmentReason, User};
+use crate::actions::{expiry, stock};
+use crate::models::{Branch, Product, StockAdjustment, StockAdjustmentReason, User};
 use crate::support::clock::StoreClock;
 
 #[laravel::query]
@@ -66,7 +66,7 @@ pub async fn index(Query(filters): Query<StockAdjustmentFilters>) -> laravel::Re
         .map(str::to_owned);
 
     let query = || {
-        let mut query = StockAdjustment::query();
+        let mut query = StockAdjustment::query().filter(StockAdjustment::branch_id.eq(Branch::current_id()));
 
         if let Some(term) = search.clone() {
             query = query.filter(
@@ -130,6 +130,7 @@ pub async fn index(Query(filters): Query<StockAdjustmentFilters>) -> laravel::Re
 }
 
 pub async fn create() -> laravel::Result<Page> {
+    let levels = stock::levels().await?;
     let products: Vec<Value> = Product::query()
         .order_by(Product::name)
         .get()
@@ -140,7 +141,7 @@ pub async fn create() -> laravel::Result<Page> {
                 "id": product.id,
                 "sku": product.sku,
                 "name": product.name,
-                "stock": product.stock,
+                "stock": levels.of(product),
             })
         })
         .collect();
@@ -168,7 +169,7 @@ pub async fn store(
             .lock_for_update()
             .first_or_fail()
             .await?;
-        let before = product.stock;
+        let before = stock::here(&product).await?;
 
         let after = match mode.as_str() {
             "add" => before + qty,
@@ -195,9 +196,10 @@ pub async fn store(
             expiry::settle(&product).await?;
         }
 
-        update!(Product::query().filter(Product::id.eq(product.id)) { stock: after }).await?;
+        stock::change(product.id, after - before).await?;
 
         create!(StockAdjustment {
+            branch_id: Branch::current_id(),
             product_id: product.id,
             user_id: user.id,
             qty_before: before,
@@ -226,6 +228,7 @@ pub async fn export() -> laravel::Result<Response> {
     let clock = StoreClock::load().await?;
     let products = Product::query().order_by(Product::name).get().await?;
 
+    let levels = stock::levels().await?;
     let mut csv = String::from('\u{feff}');
     csv.push_str("sku,nama,stok,stok_minimum\n");
 
@@ -233,7 +236,7 @@ pub async fn export() -> laravel::Result<Response> {
         let row = csv_line(&[
             product.sku.clone(),
             product.name.clone(),
-            product.stock.to_string(),
+            levels.of(&product).to_string(),
             product.stock_alert.to_string(),
         ]);
         csv.push_str(&row);
@@ -389,7 +392,7 @@ pub async fn import(
             let Some(product) = locked.iter().find(|product| &product.sku == sku) else {
                 continue;
             };
-            let before = product.stock;
+            let before = stock::here(product).await?;
 
             if *after == before {
                 skipped += 1;
@@ -400,9 +403,10 @@ pub async fn import(
                 expiry::settle(product).await?;
             }
 
-            update!(Product::query().filter(Product::id.eq(product.id)) { stock: *after }).await?;
+            stock::change(product.id, *after - before).await?;
 
             create!(StockAdjustment {
+                branch_id: Branch::current_id(),
                 product_id: product.id,
                 user_id: user.id,
                 qty_before: before,

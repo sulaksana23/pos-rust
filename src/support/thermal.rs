@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
-use crate::models::{KitchenTicket, OpenBill, PaymentMethod, Setting, Transaction, TransactionReturn, User};
+use crate::models::{Branch, KitchenTicket, OpenBill, PaymentMethod, Setting, Transaction, TransactionReturn, User};
 use crate::support::clock::StoreClock;
 use crate::support::money;
 
@@ -179,7 +179,7 @@ async fn send(bytes: Vec<u8>) -> Result<(), String> {
         return Err("Printer thermal belum diaktifkan di Pengaturan Toko.".to_owned());
     }
 
-    let host = Setting::printer_host().await.map_err(error_text)?;
+    let host = Branch::current_printer_host().await.map_err(error_text)?;
 
     if host.is_empty() {
         return Err("Alamat IP printer thermal belum diisi di Pengaturan Toko.".to_owned());
@@ -245,14 +245,8 @@ pub async fn print_receipt(transaction_id: u64) -> Result<(), String> {
     };
 
     let store_name = Setting::store_name().await.map_err(error_text)?;
-    let address = Setting::get("store_address")
-        .await
-        .map_err(error_text)?
-        .unwrap_or_default();
-    let phone = Setting::get("store_phone")
-        .await
-        .map_err(error_text)?
-        .unwrap_or_default();
+    let address = Branch::current_address().await.map_err(error_text)?;
+    let phone = Branch::current_phone().await.map_err(error_text)?;
     let footer = Setting::get("receipt_footer")
         .await
         .map_err(error_text)?

@@ -27,6 +27,8 @@ impl OpenBillSource {
 #[model]
 pub struct OpenBill {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub code: String,
     #[default]
     pub order_type: OrderType,

@@ -7,10 +7,10 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::actions::kitchen;
-use crate::actions::modifiers;
+use crate::actions::{modifiers, stock};
 use crate::events::KitchenTicketsChanged;
 use crate::models::{
-    DiningTable, KitchenStatus, KitchenTicket, OpenBill, OpenBillItem, OpenBillSource, OrderType, Product,
+    Branch, DiningTable, KitchenStatus, KitchenTicket, OpenBill, OpenBillItem, OpenBillSource, OrderType, Product,
 };
 use crate::support::clock::StoreClock;
 
@@ -31,12 +31,13 @@ pub async fn place(
     lines: &[SelfOrderLine],
 ) -> laravel::Result<OpenBill> {
     let product_ids: Vec<u64> = lines.iter().map(|line| line.product_id).collect();
+    let levels = stock::levels().await?;
     let products: HashMap<u64, Product> = Product::query()
         .filter(Product::id.is_in(&product_ids))
         .get()
         .await?
         .into_iter()
-        .map(|product| (product.id, product))
+        .map(|product| (product.id, levels.apply(product)))
         .collect();
 
     let mut prepared: Vec<PreparedLine> = Vec::with_capacity(lines.len());
@@ -79,7 +80,11 @@ pub async fn place(
 
     let bill = db::transaction(async |_| {
         let existing = OpenBill::query()
-            .filter(OpenBill::table_number.eq(&table.number) & OpenBill::source.eq(OpenBillSource::Qr))
+            .filter(
+                OpenBill::branch_id.eq(table.branch_id)
+                    & OpenBill::table_number.eq(&table.number)
+                    & OpenBill::source.eq(OpenBillSource::Qr),
+            )
             .order_by(OpenBill::id.desc())
             .lock_for_update()
             .first()
@@ -105,6 +110,7 @@ pub async fn place(
             }
             None => {
                 create!(OpenBill {
+                    branch_id: Branch::current_id(),
                     code: OpenBill::next_code().await?,
                     order_type: OrderType::DineIn,
                     table_number: Some(table.number.clone()),
@@ -215,7 +221,11 @@ pub async fn cancel(table: &DiningTable) -> laravel::Result<Option<String>> {
 
 pub async fn latest_qr_bill(table: &DiningTable) -> laravel::Result<Option<OpenBill>> {
     let bill = OpenBill::query()
-        .filter(OpenBill::table_number.eq(&table.number) & OpenBill::source.eq(OpenBillSource::Qr))
+        .filter(
+            OpenBill::branch_id.eq(table.branch_id)
+                & OpenBill::table_number.eq(&table.number)
+                & OpenBill::source.eq(OpenBillSource::Qr),
+        )
         .order_by(OpenBill::id.desc())
         .with(OpenBill::items)
         .first()
@@ -233,7 +243,8 @@ pub async fn status_payload(table: &DiningTable) -> laravel::Result<Value> {
 
         KitchenTicket::query()
             .filter(
-                KitchenTicket::table_number.eq(&table.number)
+                KitchenTicket::branch_id.eq(table.branch_id)
+                    & KitchenTicket::table_number.eq(&table.number)
                     & KitchenTicket::transaction_id.is_not_null()
                     & KitchenTicket::updated_at.ge(since),
             )
@@ -276,7 +287,11 @@ pub async fn self_order_payload(bill: &OpenBill) -> laravel::Result<Value> {
     let queue_ahead = match &ticket {
         Some(ticket) if ticket.status == KitchenStatus::Pending => {
             KitchenTicket::query()
-                .filter(KitchenTicket::status.eq(KitchenStatus::Pending) & KitchenTicket::id.lt(ticket.id))
+                .filter(
+                    KitchenTicket::branch_id.eq(bill.branch_id)
+                        & KitchenTicket::status.eq(KitchenStatus::Pending)
+                        & KitchenTicket::id.lt(ticket.id),
+                )
                 .count()
                 .await?
         }

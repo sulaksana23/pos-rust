@@ -45,6 +45,8 @@ impl ExpenseCategory {
 #[model]
 pub struct Expense {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub date: Date,
     pub category: ExpenseCategory,
     pub description: String,

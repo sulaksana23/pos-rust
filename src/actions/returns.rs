@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::validation::invalid;
 
-use crate::actions::debts;
-use crate::models::{Product, Transaction, TransactionItem, TransactionReturn, TransactionReturnItem};
+use crate::actions::{debts, stock};
+use crate::models::{Branch, Transaction, TransactionItem, TransactionReturn, TransactionReturnItem};
 
 struct ReturnLine {
     transaction_item_id: u64,
@@ -159,6 +159,7 @@ pub async fn record(
     let debt_reduction = debts::reduce_for_return(locked, refund_total).await?;
 
     let transaction_return = create!(TransactionReturn {
+        branch_id: Branch::current_id(),
         transaction_id: locked.id,
         user_id,
         reason,
@@ -185,12 +186,7 @@ pub async fn record(
         })
         .await?;
 
-        if let Some(product) = Product::query().filter(Product::id.eq(row.product_id)).first().await? {
-            update!(Product::query().filter(Product::id.eq(product.id)) {
-                stock: product.stock + row.qty,
-            })
-            .await?;
-        }
+        stock::change(row.product_id, row.qty).await?;
     }
 
     let transaction_return = TransactionReturn::query()

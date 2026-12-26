@@ -28,6 +28,7 @@ type DailyRow = { date: string; total: number; expenses: number; count: number }
 type ProductRow = { product_name: string; qty_sum: number; revenue: number; profit: number };
 type CategoryRow = { category: string; qty_sum: number; revenue: number; profit: number; share: number };
 type OrderTypeRow = { order_type: string; trx_count: number; total: number };
+type BranchRow = { id: number; name: string; count: number; revenue: number; expenses: number };
 type CashierRow = { cashier: string; trx_count: number; total: number };
 type PaymentRow = { payment_method: string; trx_count: number; total: number };
 type ExpenseCategoryRow = { category: string; total: number };
@@ -50,6 +51,7 @@ export default function Index({
     byCategory,
     byOrderType,
     byCashier,
+    byBranch,
     byPaymentMethod,
     expensesByCategory,
     from,
@@ -63,6 +65,7 @@ export default function Index({
     byCategory: CategoryRow[];
     byOrderType: OrderTypeRow[];
     byCashier: CashierRow[];
+    byBranch: BranchRow[];
     byPaymentMethod: PaymentRow[];
     expensesByCategory: ExpenseCategoryRow[];
     from: string;
@@ -71,7 +74,8 @@ export default function Index({
     const [fromDate, setFromDate] = useState(from);
     const [toDate, setToDate] = useState(to);
 
-    const presets = datePresets(usePage<SharedProps>().props.today);
+    const { today, branch } = usePage<SharedProps>().props;
+    const presets = datePresets(today);
 
     const maxDaily = Math.max(1, ...chartDays.map((day) => day.total));
     const maxQty = Math.max(1, ...topProducts.map((item) => item.qty_sum));
@@ -182,6 +186,55 @@ export default function Index({
                     </div>
                 </div>
             </form>
+
+            {byBranch.length > 0 && (
+                <div className="mt-2.5 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                    <h3 className="px-3 pt-3 text-[13px] font-semibold text-slate-800">Semua cabang</h3>
+                    <table className="mt-1 w-full text-left text-xs">
+                        <thead className="border-b border-slate-100">
+                            <tr>
+                                <th className={th}>Cabang</th>
+                                <th className={`${th} text-right`}>Transaksi</th>
+                                <th className={`${th} text-right`}>Omzet</th>
+                                <th className={`${th} text-right`}>Beban</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-slate-600">
+                            {byBranch.map((row) => (
+                                <tr key={row.id} className={row.id === branch.id ? 'bg-cyan-50/60' : ''}>
+                                    <td className={`${td} font-medium text-slate-800`}>{row.name}</td>
+                                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
+                                        {number(row.count)}
+                                    </td>
+                                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
+                                        {rupiah(row.revenue)}
+                                    </td>
+                                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
+                                        {rupiah(row.expenses)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                        <tfoot className="border-t border-slate-200 font-semibold text-slate-900">
+                            <tr>
+                                <td className={td}>Total</td>
+                                {(['count', 'revenue', 'expenses'] as const).map((key) => {
+                                    const total = byBranch.reduce((sum, row) => sum + row[key], 0);
+
+                                    return (
+                                        <td key={key} className={`${td} text-right whitespace-nowrap tabular-nums`}>
+                                            {key === 'count' ? number(total) : rupiah(total)}
+                                        </td>
+                                    );
+                                })}
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-500">
+                        Rincian di bawah hanya untuk {branch.name}. Pindah cabang di atas untuk melihat yang lain.
+                    </p>
+                </div>
+            )}
 
             <div className="mt-2.5 grid grid-cols-2 gap-2.5 xl:grid-cols-4">
                 <div className="rounded-xl border border-slate-200 bg-white p-3">

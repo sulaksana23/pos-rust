@@ -15,9 +15,10 @@ use serde_json::{Value, json};
 use crate::actions::debts;
 use crate::actions::returns;
 use crate::actions::sales::{self, Sale, SaleLine};
+use crate::actions::stock;
 use crate::models::{
-    ActivityLog, Customer, KitchenStatus, KitchenTicket, PaymentMethod, Product, Setting, Transaction, TransactionItem,
-    TransactionPolicy, TransactionReturn, TransactionStatus, User, Voucher,
+    ActivityLog, Branch, Customer, KitchenStatus, KitchenTicket, PaymentMethod, Product, Setting, Transaction,
+    TransactionItem, TransactionPolicy, TransactionReturn, TransactionStatus, User, Voucher,
 };
 use crate::support::clock::StoreClock;
 
@@ -159,20 +160,22 @@ pub async fn show(Authenticated(user): Authenticated<User>, transaction: Transac
         .map(|exchange| json!({ "id": exchange.id, "receipt_no": exchange.receipt_no }))
         .collect();
 
+    let levels = stock::levels().await?;
     let exchange_products: Vec<Value> = if user.is_admin() {
         Product::query()
-            .filter(Product::active() & Product::stock.gt(0))
+            .filter(Product::active())
             .order_by(Product::name)
             .get()
             .await?
             .iter()
+            .filter(|product| levels.of(product) > 0)
             .map(|product| {
                 json!({
                     "id": product.id,
                     "sku": product.sku,
                     "name": product.name,
                     "price": product.price,
-                    "stock": product.stock,
+                    "stock": levels.of(product),
                 })
             })
             .collect()
@@ -333,7 +336,7 @@ pub async fn void(
             .await?;
 
         for item in &items {
-            restore_stock(item.product_id, item.qty).await?;
+            stock::change(item.product_id, item.qty).await?;
         }
 
         if let Some(voucher_id) = locked.voucher_id
@@ -608,17 +611,6 @@ pub async fn exchange(
     Ok(Redirect::to(format!("/transactions/{}", outcome.id)))
 }
 
-async fn restore_stock(product_id: u64, qty: i64) -> laravel::Result<()> {
-    if let Some(product) = Product::query().filter(Product::id.eq(product_id)).first().await? {
-        update!(Product::query().filter(Product::id.eq(product.id)) {
-            stock: product.stock + qty,
-        })
-        .await?;
-    }
-
-    Ok(())
-}
-
 /// Transactions the user may see that match the filters: cashiers see only their own sales.
 fn matching(
     clock: &StoreClock,
@@ -627,7 +619,9 @@ fn matching(
     from: Option<Date>,
     to: Option<Date>,
 ) -> laravel::Result<Builder<Transaction>> {
-    let mut query = Transaction::query().filter(Transaction::receipt_no.contains_if_some(filters.q.clone()));
+    let mut query = Transaction::query()
+        .filter(Transaction::branch_id.eq(Branch::current_id()))
+        .filter(Transaction::receipt_no.contains_if_some(filters.q.clone()));
 
     if !user.is_admin() {
         query = query.filter(Transaction::user_id.eq(user.id));

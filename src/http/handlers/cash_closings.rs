@@ -6,7 +6,7 @@ use laravel::validation::ValidRequest;
 use serde_json::json;
 
 use crate::actions::drawer::{self, Takings};
-use crate::models::{ActivityLog, CashClosing, Expense, PaymentMethod, PurchasePayment, User};
+use crate::models::{ActivityLog, Branch, CashClosing, Expense, PaymentMethod, PurchasePayment, User};
 use crate::support::clock::StoreClock;
 use crate::support::money;
 
@@ -34,12 +34,14 @@ async fn summary_for_date(date: Date) -> laravel::Result<(Takings, i64)> {
     let takings = drawer::takings(start, end, None).await?;
 
     let supplier_payments = PurchasePayment::query()
+        .filter(PurchasePayment::branch_id.eq(Branch::current_id()))
         .filter(PurchasePayment::payment_method.eq(PaymentMethod::Cash) & PurchasePayment::paid_at.eq(date))
         .sum(PurchasePayment::amount)
         .await?
         .unwrap_or(0);
 
     let cash_expenses: i64 = Expense::query()
+        .filter(Expense::branch_id.eq(Branch::current_id()))
         .filter(Expense::payment_method.eq(PaymentMethod::Cash) & Expense::date.ge(date) & Expense::date.le(date))
         .get()
         .await?
@@ -66,12 +68,14 @@ pub async fn index(Query(filters): Query<CashClosingFilters>) -> laravel::Result
 
     let (summary, cash_expenses) = summary_for_date(date).await?;
     let closing = CashClosing::query()
+        .filter(CashClosing::branch_id.eq(Branch::current_id()))
         .filter(CashClosing::date.eq(date))
         .with(CashClosing::user)
         .first()
         .await?;
 
     let history = CashClosing::query()
+        .filter(CashClosing::branch_id.eq(Branch::current_id()))
         .with(CashClosing::user)
         .order_by(CashClosing::date.desc())
         .paginate(12)
@@ -151,7 +155,11 @@ pub async fn store(
         laravel::validation::invalid!(date => "Tanggal tutup kasir tidak boleh di masa depan.");
     }
 
-    let already_closed = CashClosing::query().filter(CashClosing::date.eq(date)).exists().await?;
+    let already_closed = CashClosing::query()
+        .filter(CashClosing::branch_id.eq(Branch::current_id()))
+        .filter(CashClosing::date.eq(date))
+        .exists()
+        .await?;
 
     if already_closed {
         laravel::validation::invalid!(date => "Tanggal ini sudah ditutup. Pilih tanggal lain.");
@@ -174,6 +182,7 @@ pub async fn store(
         .filter(|note| !note.is_empty());
 
     let closing = create!(CashClosing {
+        branch_id: Branch::current_id(),
         date,
         user_id: user.id,
         opening_cash: form.opening_cash,

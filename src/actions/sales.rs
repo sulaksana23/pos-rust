@@ -7,10 +7,10 @@ use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
-use crate::actions::modifiers;
+use crate::actions::{modifiers, stock};
 use crate::models::{
-    Customer, ModifierSnapshot, OrderType, PaymentMethod, Product, Setting, Transaction, TransactionPayment, User,
-    Voucher,
+    Branch, Customer, ModifierSnapshot, OrderType, PaymentMethod, Product, Setting, Transaction, TransactionPayment,
+    User, Voucher,
 };
 use crate::support::clock::StoreClock;
 
@@ -276,6 +276,7 @@ async fn record(sale: &Sale, cashier: &User) -> laravel::Result<Transaction> {
     let points_earned = points_earned(customer.as_ref(), total - tax).await?;
 
     let mut transaction = create!(Transaction {
+        branch_id: Branch::current_id(),
         receipt_no: next_receipt_no().await?,
         user: cashier,
         subtotal,
@@ -345,7 +346,7 @@ async fn record(sale: &Sale, cashier: &User) -> laravel::Result<Transaction> {
         })
         .await?;
 
-        update!(Product::query().filter(Product::id.eq(row.product.id)) { stock -= row.qty }).await?;
+        stock::change(row.product.id, -row.qty).await?;
     }
 
     Transaction::query()
@@ -376,14 +377,16 @@ async fn lock_products(lines: &[SaleLine]) -> laravel::Result<HashMap<u64, Produ
     let requested = requested_quantities(lines);
     let ids: Vec<u64> = requested.keys().copied().collect();
 
-    let products: HashMap<u64, Product> = Product::query()
+    let locked = Product::query()
         .filter(Product::id.is_in(&ids))
         .order_by(Product::id)
         .lock_for_update()
         .get()
-        .await?
+        .await?;
+    let levels = stock::levels().await?;
+    let products: HashMap<u64, Product> = locked
         .into_iter()
-        .map(|product| (product.id, product))
+        .map(|product| (product.id, levels.apply(product)))
         .collect();
 
     for (product_id, qty) in &requested {

@@ -9,6 +9,8 @@ use crate::models::User;
 #[model]
 pub struct CashierShift {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub user_id: u64,
     pub opened_at: Timestamp,
     pub closed_at: Option<Timestamp>,

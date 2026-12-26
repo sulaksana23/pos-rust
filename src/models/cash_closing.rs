@@ -7,6 +7,8 @@ use crate::models::User;
 #[model]
 pub struct CashClosing {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub date: Date,
     pub user_id: u64,
     #[default]

@@ -9,9 +9,9 @@ use laravel::validation::{Rule, Rules, invalid};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::actions::expiry;
+use crate::actions::{expiry, stock};
 use crate::models::{
-    ActivityLog, PaymentMethod, Product, ProductBatch, Purchase, PurchaseItem, PurchasePayment, PurchaseStatus,
+    ActivityLog, Branch, PaymentMethod, Product, ProductBatch, Purchase, PurchaseItem, PurchasePayment, PurchaseStatus,
     StockAdjustment, StockAdjustmentReason, Supplier, User,
 };
 use crate::support::clock::StoreClock;
@@ -98,7 +98,7 @@ pub async fn index(Query(filters): Query<PurchaseFilters>) -> laravel::Result<Pa
     let clock = StoreClock::load().await?;
 
     let query = || {
-        let mut query = Purchase::query();
+        let mut query = Purchase::query().filter(Purchase::branch_id.eq(Branch::current_id()));
 
         if let Some(status) = filters.status {
             query = query.filter(Purchase::status.eq(status));
@@ -138,9 +138,12 @@ pub async fn index(Query(filters): Query<PurchaseFilters>) -> laravel::Result<Pa
             })
         });
 
-    let unpaid_purchases: Vec<Purchase> = Purchase::query().filter(Purchase::unpaid()).get().await?;
+    let unpaid_purchases: Vec<Purchase> = Purchase::query()
+        .filter(Purchase::branch_id.eq(Branch::current_id()) & Purchase::unpaid())
+        .get()
+        .await?;
     let summary = json!({
-        "ordered": Purchase::query().filter(Purchase::status.eq(PurchaseStatus::Ordered)).count().await?,
+        "ordered": Purchase::query().filter(Purchase::branch_id.eq(Branch::current_id()) & Purchase::status.eq(PurchaseStatus::Ordered)).count().await?,
         "debt": unpaid_purchases.iter().map(Purchase::outstanding).sum::<i64>(),
         "overdue": unpaid_purchases.iter().filter(|purchase| purchase.is_overdue(clock.today())).count(),
     });
@@ -178,6 +181,7 @@ pub async fn create() -> laravel::Result<Page> {
         .map(|supplier| json!({ "id": supplier.id, "name": supplier.name }))
         .collect();
 
+    let levels = stock::levels().await?;
     let products: Vec<Value> = Product::query()
         .order_by(Product::name)
         .get()
@@ -188,7 +192,7 @@ pub async fn create() -> laravel::Result<Page> {
                 "id": product.id,
                 "label": format!("{} ({})", product.name, product.sku),
                 "cost": product.cost,
-                "stock": product.stock,
+                "stock": levels.of(product),
             })
         })
         .collect();
@@ -219,6 +223,7 @@ pub async fn store(
 
     let purchase = db::transaction(async |_| {
         let purchase = create!(Purchase {
+            branch_id: Branch::current_id(),
             code: Purchase::next_code().await?,
             supplier_id: form.supplier_id,
             user_id: user.id,
@@ -438,6 +443,7 @@ pub async fn store_payment(
         }
 
         create!(PurchasePayment {
+            branch_id: Branch::current_id(),
             purchase_id: locked.id,
             user_id: user.id,
             paid_at: form.paid_at,
@@ -479,9 +485,9 @@ async fn receive_locked(purchase_id: u64, user_id: u64) -> laravel::Result<()> {
             .first_or_fail()
             .await?;
         expiry::settle(&product).await?;
-        let before = product.stock;
-        let base = before.max(0);
-        let after = before + item.qty;
+        let before = stock::here(&product).await?;
+        // The cost is shared, so it is averaged over the stock of every branch.
+        let base = product.stock.max(0);
         let average_cost = if base + item.qty > 0 {
             ((base as f64 * product.cost as f64 + item.qty as f64 * item.cost as f64) / (base + item.qty) as f64)
                 .round() as i64
@@ -490,17 +496,18 @@ async fn receive_locked(purchase_id: u64, user_id: u64) -> laravel::Result<()> {
         };
 
         update!(Product::query().filter(Product::id.eq(product.id)) {
-            stock: after,
             cost: average_cost,
         })
         .await?;
+        stock::change(product.id, item.qty).await?;
 
         create!(StockAdjustment {
+            branch_id: Branch::current_id(),
             product_id: product.id,
             user_id,
             qty_before: before,
             qty_change: item.qty,
-            qty_after: after,
+            qty_after: before + item.qty,
             reason: StockAdjustmentReason::Purchase,
             note: format!("Pembelian {}", purchase.code),
         })
@@ -508,6 +515,7 @@ async fn receive_locked(purchase_id: u64, user_id: u64) -> laravel::Result<()> {
 
         if let Some(expires_at) = item.expires_at {
             create!(ProductBatch {
+                branch_id: Branch::current_id(),
                 product_id: product.id,
                 purchase_id: Some(purchase.id),
                 expires_at,

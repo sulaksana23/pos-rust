@@ -6,7 +6,7 @@ use laravel::validation::{ValidRequest, invalid};
 use serde_json::{Value, json};
 
 use crate::actions::drawer;
-use crate::models::{ActivityLog, CashDirection, CashierShift, CashierShiftMovement, User};
+use crate::models::{ActivityLog, Branch, CashDirection, CashierShift, CashierShiftMovement, User};
 use crate::support::clock::StoreClock;
 use crate::support::money;
 
@@ -61,7 +61,9 @@ fn authorize(user: &User, shift: &CashierShift) -> laravel::Result<()> {
 /// Admins see every cashier's shifts; cashiers see their own.
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let clock = StoreClock::load().await?;
-    let mut shifts = CashierShift::query().with(CashierShift::user);
+    let mut shifts = CashierShift::query()
+        .filter(CashierShift::branch_id.eq(Branch::current_id()))
+        .with(CashierShift::user);
 
     if !user.is_admin() {
         shifts = shifts.filter(CashierShift::user_id.eq(user.id));
@@ -101,6 +103,7 @@ pub async fn store(
         }
 
         create!(CashierShift {
+            branch_id: Branch::current_id(),
             user_id: user.id,
             opened_at: laravel::now().timestamp(),
             opening_cash: form.opening_cash,

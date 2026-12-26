@@ -2,7 +2,9 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::validation::invalid;
 
-use crate::models::{Customer, DebtPayment, PaymentMethod, Transaction, TransactionPayment, TransactionReturn, User};
+use crate::models::{
+    Branch, Customer, DebtPayment, PaymentMethod, Transaction, TransactionPayment, TransactionReturn, User,
+};
 use crate::support::money;
 
 /// The part of a sale that was put on the customer's tab.
@@ -40,6 +42,7 @@ pub async fn pay(
         set_debt(customer.id, debt_after).await?;
 
         create!(DebtPayment {
+            branch_id: Branch::current_id(),
             customer_id: Some(customer.id),
             user_id: cashier.id,
             method,

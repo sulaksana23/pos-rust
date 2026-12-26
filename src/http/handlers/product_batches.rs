@@ -1,13 +1,13 @@
 use laravel::db;
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::actions::expiry;
-use crate::models::{Product, ProductBatch, StockAdjustment, StockAdjustmentReason, User};
+use crate::actions::{expiry, stock};
+use crate::models::{Branch, Product, ProductBatch, StockAdjustment, StockAdjustmentReason, User};
 use crate::support::clock::StoreClock;
 
 #[laravel::input]
@@ -44,12 +44,13 @@ pub async fn index() -> laravel::Result<Page> {
         }));
     }
 
+    let levels = stock::levels().await?;
     let products: Vec<Value> = Product::query()
-        .filter(Product::stock.gt(0))
         .order_by(Product::name)
         .get()
         .await?
         .iter()
+        .filter(|product| levels.of(product) > 0)
         .map(|product| json!({ "id": product.id, "label": format!("{} ({})", product.name, product.sku) }))
         .collect();
 
@@ -70,17 +71,18 @@ pub async fn store(Valid(form): Valid<ProductBatchForm>) -> laravel::Result<Redi
         expiry::settle(&product).await?;
 
         let dated = ProductBatch::query()
-            .filter(ProductBatch::product_id.eq(product.id))
+            .filter(ProductBatch::product_id.eq(product.id) & ProductBatch::branch_id.eq(Branch::current_id()))
             .sum(ProductBatch::qty)
             .await?
             .unwrap_or(0);
-        let undated = product.stock - dated;
+        let undated = stock::here(&product).await? - dated;
 
         if form.qty > undated {
             invalid!(qty => format!("Hanya {} stok {} yang belum punya tanggal.", undated.max(0), product.name));
         }
 
         create!(ProductBatch {
+            branch_id: Branch::current_id(),
             product_id: product.id,
             expires_at: form.expires_at,
             qty: form.qty,
@@ -114,16 +116,17 @@ pub async fn discard(
             invalid!(qty => format!("Sisa stok tanggal ini hanya {left}."));
         }
 
-        let after = product.stock - form.qty;
+        let before = stock::here(&product).await?;
 
         expiry::set_qty(batch.id, left - form.qty).await?;
-        update!(Product::query().filter(Product::id.eq(product.id)) { stock: after }).await?;
+        stock::change(product.id, -form.qty).await?;
         create!(StockAdjustment {
+            branch_id: Branch::current_id(),
             product_id: product.id,
             user_id: user.id,
-            qty_before: product.stock,
+            qty_before: before,
             qty_change: -form.qty,
-            qty_after: after,
+            qty_after: before - form.qty,
             reason: StockAdjustmentReason::Expired,
             note: format!("Kedaluwarsa {}", batch.expires_at.strftime("%d/%m/%Y")),
         })

@@ -38,6 +38,8 @@ impl ReservationStatus {
 #[model]
 pub struct TableReservation {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub dining_table_id: Option<u64>,
     pub table_number: String,
     pub customer_name: String,

@@ -1,6 +1,6 @@
 use laravel::event::Event;
 
-use crate::models::DiningTable;
+use crate::models::{Branch, DiningTable};
 
 /// The kitchen board changed: a ticket was created, refreshed, removed, or moved.
 #[derive(Event)]
@@ -21,7 +21,7 @@ impl KitchenTicketsChanged {
     pub async fn notify(action: &str, ticket_ids: Vec<u64>, table_number: Option<&str>) {
         let token = match table_number {
             Some(number) => DiningTable::query()
-                .filter(DiningTable::number.eq(number))
+                .filter(DiningTable::branch_id.eq(Branch::current_id()) & DiningTable::number.eq(number))
                 .first()
                 .await
                 .ok()

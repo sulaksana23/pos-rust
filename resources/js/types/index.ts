@@ -10,6 +10,10 @@ export type SharedProps = {
     version: string;
     /** Today in the shop's time zone, as YYYY-MM-DD. */
     today: string;
+    /** The branch this page works in. */
+    branch: { id: number; name: string };
+    /** Every active branch, once signed in. */
+    branches: { id: number; name: string }[];
     storeName: string;
     name: string;
     auth: { user: AuthUser | null };

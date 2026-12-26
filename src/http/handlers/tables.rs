@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::validation::{Rule, Rules};
 use serde_json::json;
 
-use crate::models::{DiningTable, KitchenStatus, KitchenTicket, OpenBill, Setting, TableReservation};
+use crate::models::{Branch, DiningTable, KitchenStatus, KitchenTicket, OpenBill, Setting, TableReservation};
 use crate::support::clock::StoreClock;
 use crate::support::qr;
 
@@ -22,14 +22,16 @@ pub struct TableForm {
 
 impl TableForm {
     async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        let existing: Option<DiningTable> = match request.route("table") {
+        let existing: Option<DiningTable> = match request.route("dining_table") {
             Some(_) => Some(request.bound().await?),
             None => None,
         };
 
         let number = match &existing {
-            Some(table) => Rule::unique(DiningTable::number).ignore(table.id),
-            None => Rule::unique(DiningTable::number),
+            Some(table) => Rule::unique(DiningTable::number)
+                .filter(DiningTable::branch_id.eq(Branch::current_id()))
+                .ignore(table.id),
+            None => Rule::unique(DiningTable::number).filter(DiningTable::branch_id.eq(Branch::current_id())),
         };
 
         Ok(rules.field("number", [number]))
@@ -38,7 +40,10 @@ impl TableForm {
 
 /// Active tables sorted naturally by number ("2" before "10").
 pub async fn active_tables() -> laravel::Result<Vec<DiningTable>> {
-    let mut tables: Vec<DiningTable> = DiningTable::query().filter(DiningTable::active()).get().await?;
+    let mut tables: Vec<DiningTable> = DiningTable::query()
+        .filter(DiningTable::branch_id.eq(Branch::current_id()) & DiningTable::active())
+        .get()
+        .await?;
 
     sort_tables(&mut tables);
 
@@ -51,11 +56,18 @@ pub fn sort_tables(tables: &mut [DiningTable]) {
 
 pub async fn index() -> laravel::Result<Page> {
     let clock = StoreClock::load().await?;
-    let mut tables: Vec<DiningTable> = DiningTable::query().get().await?;
+    let mut tables: Vec<DiningTable> = DiningTable::query()
+        .filter(DiningTable::branch_id.eq(Branch::current_id()))
+        .get()
+        .await?;
     sort_tables(&mut tables);
 
     let open_bills: Vec<OpenBill> = OpenBill::query()
-        .filter(OpenBill::order_type.eq(crate::models::OrderType::DineIn) & OpenBill::table_number.is_not_null())
+        .filter(
+            OpenBill::branch_id.eq(Branch::current_id())
+                & OpenBill::order_type.eq(crate::models::OrderType::DineIn)
+                & OpenBill::table_number.is_not_null(),
+        )
         .with(OpenBill::items)
         .order_by(OpenBill::id.desc())
         .get()
@@ -75,7 +87,8 @@ pub async fn index() -> laravel::Result<Page> {
 
     let reservations: Vec<TableReservation> = TableReservation::query()
         .filter(
-            TableReservation::active()
+            TableReservation::branch_id.eq(Branch::current_id())
+                & TableReservation::active()
                 & TableReservation::reserved_at.ge(start)
                 & TableReservation::reserved_at.lt(end),
         )
@@ -158,6 +171,7 @@ pub async fn index() -> laravel::Result<Page> {
 
 pub async fn store(Valid(form): Valid<TableForm>) -> laravel::Result<Redirect> {
     create!(DiningTable {
+        branch_id: Branch::current_id(),
         number: form.number.trim(),
         public_token: Some(DiningTable::new_token()),
         capacity: form.capacity,
@@ -176,7 +190,7 @@ pub async fn update(table: DiningTable, Valid(form): Valid<TableForm>) -> larave
 
     if new_number != old_number {
         let has_bills = OpenBill::query()
-            .filter(OpenBill::table_number.eq(&old_number))
+            .filter(OpenBill::branch_id.eq(Branch::current_id()) & OpenBill::table_number.eq(&old_number))
             .exists()
             .await?;
 
@@ -207,7 +221,7 @@ pub async fn update(table: DiningTable, Valid(form): Valid<TableForm>) -> larave
             return Ok(Redirect::to("/tables"));
         }
 
-        update!(KitchenTicket::query().filter(KitchenTicket::table_number.eq(&old_number) & KitchenTicket::status.ne(KitchenStatus::Completed)) {
+        update!(KitchenTicket::query().filter(KitchenTicket::branch_id.eq(Branch::current_id()) & KitchenTicket::table_number.eq(&old_number) & KitchenTicket::status.ne(KitchenStatus::Completed)) {
             table_number: &new_number,
         })
         .await?;
@@ -227,7 +241,7 @@ pub async fn update(table: DiningTable, Valid(form): Valid<TableForm>) -> larave
 
 pub async fn destroy(table: DiningTable) -> laravel::Result<Redirect> {
     let has_bills = OpenBill::query()
-        .filter(OpenBill::table_number.eq(&table.number))
+        .filter(OpenBill::branch_id.eq(Branch::current_id()) & OpenBill::table_number.eq(&table.number))
         .exists()
         .await?;
 
@@ -272,13 +286,15 @@ pub async fn destroy(table: DiningTable) -> laravel::Result<Redirect> {
 
 /// Printable page with the customer self-order QR code for a table.
 pub async fn qr_page(table: DiningTable, request: Request) -> laravel::Result<Page> {
+    Branch::enter(table.branch_id);
+
     let origin = origin_of(&request.full_url());
     let order_url = format!("{origin}{}", table.order_path());
     let svg = qr::svg(&order_url, 8, 4)?;
 
     let store_name = Setting::store_name().await.unwrap_or_else(|_| "POS".into());
-    let store_address = Setting::get("store_address").await?.unwrap_or_default();
-    let store_phone = Setting::get("store_phone").await?.unwrap_or_default();
+    let store_address = Branch::current_address().await?;
+    let store_phone = Branch::current_phone().await?;
 
     Ok(inertia::render(
         "Tables/Qr",

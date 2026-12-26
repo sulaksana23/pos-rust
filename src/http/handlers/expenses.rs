@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::time::civil::Date;
 use serde_json::json;
 
-use crate::models::{Expense, ExpenseCategory, PaymentMethod, User};
+use crate::models::{Branch, Expense, ExpenseCategory, PaymentMethod, User};
 
 #[laravel::query]
 pub struct ExpenseFilters {
@@ -71,7 +71,7 @@ pub async fn index(Query(filters): Query<ExpenseFilters>) -> laravel::Result<Pag
     };
 
     let query = || {
-        let mut query = Expense::query();
+        let mut query = Expense::query().filter(Expense::branch_id.eq(Branch::current_id()));
 
         if let Some(term) = filters.q.as_deref().map(str::trim).filter(|term| !term.is_empty()) {
             query = query.filter(Expense::description.contains(term));
@@ -166,6 +166,7 @@ pub async fn store(
     let date = form.parsed_date()?;
 
     create!(Expense {
+        branch_id: Branch::current_id(),
         date,
         category: form.category,
         description: form.description.trim(),

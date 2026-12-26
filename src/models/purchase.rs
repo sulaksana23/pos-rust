@@ -35,6 +35,8 @@ impl PurchaseStatus {
 #[model]
 pub struct Purchase {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub code: String,
     pub supplier_id: u64,
     pub user_id: u64,
@@ -126,6 +128,8 @@ pub struct PurchaseItem {
 #[model]
 pub struct PurchasePayment {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub purchase_id: u64,
     pub user_id: u64,
     pub paid_at: Date,

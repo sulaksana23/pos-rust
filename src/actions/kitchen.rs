@@ -2,8 +2,8 @@ use laravel::model::{create, update};
 
 use crate::events::KitchenTicketsChanged;
 use crate::models::{
-    KitchenStatus, KitchenTicket, KitchenTicketItem, ModifierSnapshot, OpenBill, OpenBillItem, OrderType, Transaction,
-    TransactionItem,
+    Branch, KitchenStatus, KitchenTicket, KitchenTicketItem, ModifierSnapshot, OpenBill, OpenBillItem, OrderType,
+    Transaction, TransactionItem,
 };
 
 #[derive(Clone)]
@@ -276,6 +276,7 @@ async fn create_with(
     rows: &[TicketRow],
 ) -> laravel::Result<KitchenTicket> {
     let ticket = create!(KitchenTicket {
+        branch_id: Branch::current_id(),
         ticket_no: KitchenTicket::next_ticket_no().await?,
         open_bill_id,
         transaction_id,

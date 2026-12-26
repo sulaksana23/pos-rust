@@ -5,8 +5,8 @@ use laravel::prelude::*;
 use laravel::time::civil::Date;
 use serde_json::json;
 
-use crate::actions::expiry;
-use crate::models::{Product, Transaction, TransactionReturn, TransactionStatus, User};
+use crate::actions::{expiry, stock};
+use crate::models::{Branch, Product, Transaction, TransactionReturn, TransactionStatus, User};
 use crate::support::clock::StoreClock;
 use crate::support::money;
 
@@ -31,6 +31,7 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
     let (range_start, range_end) = clock.days(week_start, today)?;
 
     let transactions: Vec<Transaction> = Transaction::query()
+        .filter(Transaction::branch_id.eq(Branch::current_id()))
         .filter(
             Transaction::status.eq(TransactionStatus::Completed)
                 & Transaction::created_at.ge(range_start)
@@ -41,6 +42,7 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         .await?;
 
     let returns: Vec<TransactionReturn> = TransactionReturn::query()
+        .filter(TransactionReturn::branch_id.eq(Branch::current_id()))
         .filter(TransactionReturn::created_at.ge(range_start) & TransactionReturn::created_at.lt(range_end))
         .with(TransactionReturn::items)
         .get()
@@ -84,7 +86,14 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         - returned_items_today)
         .max(0);
 
-    let active_products: Vec<Product> = Product::query().filter(Product::active()).get().await?;
+    let levels = stock::levels().await?;
+    let active_products: Vec<Product> = Product::query()
+        .filter(Product::active())
+        .get()
+        .await?
+        .into_iter()
+        .map(|product| levels.apply(product))
+        .collect();
     let low_stock = active_products
         .iter()
         .filter(|product| product.stock <= product.stock_alert)
@@ -183,6 +192,7 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         .collect();
 
     let latest_transactions: Vec<serde_json::Value> = Transaction::query()
+        .filter(Transaction::branch_id.eq(Branch::current_id()))
         .with_count(Transaction::items)
         .latest(Transaction::created_at)
         .limit(5)

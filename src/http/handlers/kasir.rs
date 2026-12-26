@@ -8,13 +8,13 @@ use serde::Serialize;
 
 use crate::actions::open_bills as open_bill_actions;
 use crate::actions::sales::{self, Payment, Sale, SaleLine};
-use crate::actions::{drawer, expiry, kitchen};
+use crate::actions::{drawer, expiry, kitchen, stock};
 use crate::config::pos::Pos;
 use crate::http::handlers::open_bills::bill_payload;
 use crate::http::handlers::tables::active_tables;
 use crate::http::handlers::transactions;
 use crate::models::{
-    Customer, Modifier, ModifierGroup, OpenBill, OrderType, PaymentMethod, Product, Setting, Transaction, User,
+    Branch, Customer, Modifier, ModifierGroup, OpenBill, OrderType, PaymentMethod, Product, Setting, Transaction, User,
 };
 use crate::support::clock::StoreClock;
 
@@ -166,6 +166,7 @@ pub async fn index(
         .filter(|(batch, _)| batch.expires_at < today)
         .map(|(batch, _)| batch.product_id)
         .collect();
+    let levels = stock::levels().await?;
     let mut products: Vec<KasirProduct> = Vec::new();
 
     for product in Product::query()
@@ -175,6 +176,7 @@ pub async fn index(
         .await?
     {
         let modifier_groups = active_modifier_groups(&product).await?;
+        let stock = levels.of(&product);
 
         products.push(KasirProduct {
             id: product.id,
@@ -186,7 +188,7 @@ pub async fn index(
             price: product.price,
             wholesale_min_qty: product.wholesale_min_qty,
             wholesale_price: product.wholesale_price,
-            stock: product.stock,
+            stock,
             has_expired: expired.contains(&product.id),
             modifier_groups,
         });
@@ -204,6 +206,7 @@ pub async fn index(
 
     let clock = StoreClock::load().await?;
     let open_bills: Vec<serde_json::Value> = OpenBill::query()
+        .filter(OpenBill::branch_id.eq(Branch::current_id()))
         .with(OpenBill::items)
         .order_by(OpenBill::updated_at.desc())
         .get()
@@ -319,7 +322,7 @@ pub async fn store(
     match open_bill_id {
         Some(id) => {
             let bill = OpenBill::query()
-                .filter(OpenBill::id.eq(id))
+                .filter(OpenBill::id.eq(id) & OpenBill::branch_id.eq(Branch::current_id()))
                 .with(OpenBill::items)
                 .first()
                 .await?;

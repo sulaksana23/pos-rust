@@ -6,7 +6,7 @@ use laravel::validation::ValidRequest;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::models::{Customer, DebtPayment, Transaction, TransactionStatus};
+use crate::models::{Branch, Customer, DebtPayment, Transaction, TransactionStatus};
 use crate::support::clock::StoreClock;
 use crate::support::money;
 
@@ -204,6 +204,7 @@ pub async fn show(customer: Customer) -> laravel::Result<Page> {
         .collect();
 
     let transactions = Transaction::query()
+        .filter(Transaction::branch_id.eq(Branch::current_id()))
         .filter(Transaction::customer_id.eq(customer.id))
         .with(Transaction::user)
         .order_by(Transaction::created_at.desc())

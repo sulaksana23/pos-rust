@@ -7,7 +7,8 @@ use laravel::validation::invalid;
 use crate::actions::{kitchen, modifiers};
 use crate::events::KitchenTicketsChanged;
 use crate::models::{
-    KitchenStatus, KitchenTicket, ModifierSnapshot, OpenBill, OpenBillItem, OpenBillSource, OrderType, Product, User,
+    Branch, KitchenStatus, KitchenTicket, ModifierSnapshot, OpenBill, OpenBillItem, OpenBillSource, OrderType, Product,
+    User,
 };
 
 #[derive(Clone, Debug)]
@@ -36,7 +37,10 @@ pub async fn ensure_table_number(
     required_message: &str,
 ) -> laravel::Result<Option<String>> {
     let trimmed = table_number.map(str::trim).filter(|number| !number.is_empty());
-    let configured = crate::models::DiningTable::query().exists().await?;
+    let configured = crate::models::DiningTable::query()
+        .filter(crate::models::DiningTable::branch_id.eq(Branch::current_id()))
+        .exists()
+        .await?;
 
     if !configured {
         if required && trimmed.is_none() {
@@ -55,7 +59,11 @@ pub async fn ensure_table_number(
     };
 
     let exists = crate::models::DiningTable::query()
-        .filter(crate::models::DiningTable::number.eq(number) & crate::models::DiningTable::active())
+        .filter(
+            crate::models::DiningTable::branch_id.eq(Branch::current_id())
+                & crate::models::DiningTable::number.eq(number)
+                & crate::models::DiningTable::active(),
+        )
         .exists()
         .await?;
 
@@ -146,7 +154,7 @@ pub async fn save(draft: &OpenBillDraft, user: &User) -> laravel::Result<OpenBil
         let bill = match open_bill_id {
             Some(id) => {
                 let existing = OpenBill::query()
-                    .filter(OpenBill::id.eq(id))
+                    .filter(OpenBill::id.eq(id) & OpenBill::branch_id.eq(Branch::current_id()))
                     .lock_for_update()
                     .first()
                     .await?;
@@ -177,6 +185,7 @@ pub async fn save(draft: &OpenBillDraft, user: &User) -> laravel::Result<OpenBil
             }
             None => {
                 create!(OpenBill {
+                    branch_id: Branch::current_id(),
                     code: OpenBill::next_code().await?,
                     order_type: draft.order_type,
                     table_number: table_number.clone(),
@@ -218,7 +227,10 @@ pub async fn move_to(bill: &OpenBill, table_number: &str) -> laravel::Result<Ope
     let target = table_number.trim();
     let occupied = OpenBill::query()
         .filter(
-            OpenBill::table_number.eq(target) & OpenBill::order_type.eq(OrderType::DineIn) & OpenBill::id.ne(bill.id),
+            OpenBill::branch_id.eq(Branch::current_id())
+                & OpenBill::table_number.eq(target)
+                & OpenBill::order_type.eq(OrderType::DineIn)
+                & OpenBill::id.ne(bill.id),
         )
         .exists()
         .await?;
@@ -260,7 +272,7 @@ pub async fn merge(bill: &OpenBill, source_bill_id: u64) -> laravel::Result<Open
         ids.sort_unstable();
 
         let locked: Vec<OpenBill> = OpenBill::query()
-            .filter(OpenBill::id.is_in(ids))
+            .filter(OpenBill::id.is_in(ids) & OpenBill::branch_id.eq(Branch::current_id()))
             .order_by(OpenBill::id)
             .lock_for_update()
             .get()
@@ -399,6 +411,7 @@ pub async fn split(bill: &OpenBill, moves: &[(u64, i64)]) -> laravel::Result<(Op
         }
 
         let split = create!(OpenBill {
+            branch_id: Branch::current_id(),
             code: OpenBill::next_code().await?,
             order_type: bill.order_type,
             table_number: bill.table_number.clone(),

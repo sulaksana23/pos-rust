@@ -2,6 +2,30 @@
 
 Nomor versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## 0.5.0 - 2026-12-26
+
+### Baru
+
+- Beberapa cabang dalam satu aplikasi. Stok, penjualan, dapur, meja, reservasi, shift, tutup kasir, beban, pembelian, dan kedaluwarsa dihitung per cabang. Produk, harga, pelanggan, kasbon, voucher, dan supplier dipakai bersama.
+- Setiap cabang bisa punya alamat, telepon, printer, dan zona waktu sendiri. Yang kosong mengikuti Pengaturan.
+- Kasir bekerja di cabangnya sendiri. Admin berpindah cabang lewat pilihan di atas halaman.
+- Kirim Stok antarcabang, lengkap dengan tanggal kedaluwarsanya.
+- Laporan Penjualan menampilkan omzet dan beban semua cabang.
+
+### Diperbaiki
+
+- Meja kini bisa diubah tanpa mengganti nomornya.
+
+### Perlu diketahui
+
+- Data yang sudah ada masuk ke cabang pertama, bernama "Pusat". Namanya bisa diganti di menu Cabang.
+- Toko dengan satu cabang tidak perlu mengubah apa pun; pilihan cabang baru muncul setelah cabang kedua ditambahkan.
+- Harga beli rata-rata dihitung dari stok semua cabang, karena harga dipakai bersama.
+
+### Saat memperbarui
+
+- Buat backup dulu, lalu jalankan `laravel migrate`. Setelah itu buat backup baru, karena backup lama belum memuat data cabang.
+
 ## 0.4.0 - 2026-12-26
 
 ### Baru

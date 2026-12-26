@@ -1,12 +1,14 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Icon from '../../components/Icon';
 import AppLayout from '../../layouts/AppLayout';
+import type { SharedProps } from '../../types';
 
 type RoleOption = { value: string; label: string };
 
-export default function Create({ roles }: { roles: RoleOption[] }) {
+export default function Create({ roles, branches }: { roles: RoleOption[]; branches: { id: number; name: string }[] }) {
+    const { branch } = usePage<SharedProps>().props;
     const [form, setForm] = useState({
         name: '',
         email: '',
@@ -14,6 +16,7 @@ export default function Create({ roles }: { roles: RoleOption[] }) {
         password_confirmation: '',
         role: 'kasir',
         active: true,
+        branch_id: branch.id,
     });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
@@ -122,6 +125,29 @@ export default function Create({ roles }: { roles: RoleOption[] }) {
                         </select>
                         {errors.role && <p className="mt-1 text-[11px] text-rose-600">{errors.role}</p>}
                     </div>
+                    {branches.length > 1 && (
+                        <div>
+                            <label htmlFor="branch_id" className={labelClass}>
+                                Cabang
+                            </label>
+                            <select
+                                id="branch_id"
+                                value={form.branch_id}
+                                onChange={(event) => setForm({ ...form, branch_id: Number(event.target.value) })}
+                                className={inputClass}
+                            >
+                                {branches.map((option) => (
+                                    <option key={option.id} value={option.id}>
+                                        {option.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <p className="mt-1 text-[11px] text-slate-500">
+                                Kasir hanya bekerja di cabang ini. Admin bisa pindah kapan saja.
+                            </p>
+                            {errors.branch_id && <p className="mt-1 text-[11px] text-rose-600">{errors.branch_id}</p>}
+                        </div>
+                    )}
                     <label className="flex items-center gap-2 text-xs text-slate-700">
                         <input
                             type="checkbox"

@@ -8,6 +8,8 @@ use crate::models::Product;
 #[model]
 pub struct ProductBatch {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub product_id: u64,
     pub purchase_id: Option<u64>,
     pub expires_at: Date,

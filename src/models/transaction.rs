@@ -73,6 +73,8 @@ impl OrderType {
 #[model]
 pub struct Transaction {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub receipt_no: String,
     pub user_id: u64,
     pub customer_id: Option<u64>,

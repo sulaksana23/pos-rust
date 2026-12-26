@@ -6,7 +6,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::models::{KitchenStatus, KitchenTicket, Setting};
+use crate::models::{Branch, KitchenStatus, KitchenTicket, Setting};
 use crate::support::clock::StoreClock;
 
 fn ticket_payload(ticket: &KitchenTicket, clock: &StoreClock) -> Value {
@@ -51,7 +51,7 @@ fn signature(tickets: &[KitchenTicket]) -> String {
 pub async fn index() -> laravel::Result<Page> {
     let clock = StoreClock::load().await?;
     let tickets: Vec<KitchenTicket> = KitchenTicket::query()
-        .filter(KitchenTicket::active())
+        .filter(KitchenTicket::branch_id.eq(Branch::current_id()) & KitchenTicket::active())
         .with(KitchenTicket::items)
         .order_by(KitchenTicket::created_at)
         .order_by(KitchenTicket::id)
@@ -75,7 +75,8 @@ pub async fn index() -> laravel::Result<Page> {
 
     let completed_today = KitchenTicket::query()
         .filter(
-            KitchenTicket::status.eq(KitchenStatus::Completed)
+            KitchenTicket::branch_id.eq(Branch::current_id())
+                & KitchenTicket::status.eq(KitchenStatus::Completed)
                 & KitchenTicket::completed_at.ge(start)
                 & KitchenTicket::completed_at.lt(end),
         )
@@ -103,7 +104,7 @@ pub async fn index() -> laravel::Result<Page> {
 
 pub async fn feed() -> laravel::Result<Json<Value>> {
     let tickets: Vec<KitchenTicket> = KitchenTicket::query()
-        .filter(KitchenTicket::active())
+        .filter(KitchenTicket::branch_id.eq(Branch::current_id()) & KitchenTicket::active())
         .with(KitchenTicket::items)
         .order_by(KitchenTicket::created_at)
         .order_by(KitchenTicket::id)

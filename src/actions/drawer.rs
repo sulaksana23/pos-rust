@@ -1,7 +1,7 @@
 use laravel::time::Timestamp;
 
 use crate::models::{
-    CashDirection, CashierShift, CashierShiftMovement, DebtPayment, Expense, PaymentMethod, PurchasePayment,
+    Branch, CashDirection, CashierShift, CashierShiftMovement, DebtPayment, Expense, PaymentMethod, PurchasePayment,
     Transaction, TransactionPayment, TransactionReturn, TransactionStatus,
 };
 use crate::support::clock::StoreClock;
@@ -18,18 +18,23 @@ pub struct Takings {
 
 /// Counts from `start` up to but not including `end`, for one cashier or for everyone.
 pub async fn takings(start: Timestamp, end: Timestamp, cashier: Option<u64>) -> laravel::Result<Takings> {
-    let mut sales = Transaction::query().filter(
-        Transaction::status.eq(TransactionStatus::Completed)
-            & Transaction::created_at.ge(start)
-            & Transaction::created_at.lt(end),
-    );
+    let mut sales = Transaction::query()
+        .filter(Transaction::branch_id.eq(Branch::current_id()))
+        .filter(
+            Transaction::status.eq(TransactionStatus::Completed)
+                & Transaction::created_at.ge(start)
+                & Transaction::created_at.lt(end),
+        );
     let mut returns = TransactionReturn::query()
+        .filter(TransactionReturn::branch_id.eq(Branch::current_id()))
         .filter(TransactionReturn::created_at.ge(start) & TransactionReturn::created_at.lt(end));
-    let mut debt_payments = DebtPayment::query().filter(
-        DebtPayment::method.eq(PaymentMethod::Cash)
-            & DebtPayment::created_at.ge(start)
-            & DebtPayment::created_at.lt(end),
-    );
+    let mut debt_payments = DebtPayment::query()
+        .filter(DebtPayment::branch_id.eq(Branch::current_id()))
+        .filter(
+            DebtPayment::method.eq(PaymentMethod::Cash)
+                & DebtPayment::created_at.ge(start)
+                & DebtPayment::created_at.lt(end),
+        );
 
     if let Some(cashier) = cashier {
         sales = sales.filter(Transaction::user_id.eq(cashier));
@@ -93,6 +98,7 @@ pub async fn shift_totals(shift: &CashierShift, end: Timestamp) -> laravel::Resu
 
     // Backdated entries are bookkeeping for another day, not money from this drawer.
     let expenses = Expense::query()
+        .filter(Expense::branch_id.eq(Branch::current_id()))
         .filter(
             Expense::payment_method.eq(PaymentMethod::Cash)
                 & Expense::user_id.eq(shift.user_id)
@@ -105,6 +111,7 @@ pub async fn shift_totals(shift: &CashierShift, end: Timestamp) -> laravel::Resu
         .await?
         .unwrap_or(0);
     let supplier_payments = PurchasePayment::query()
+        .filter(PurchasePayment::branch_id.eq(Branch::current_id()))
         .filter(
             PurchasePayment::payment_method.eq(PaymentMethod::Cash)
                 & PurchasePayment::user_id.eq(shift.user_id)
@@ -146,6 +153,7 @@ pub async fn shift_totals(shift: &CashierShift, end: Timestamp) -> laravel::Resu
 
 pub async fn open_shift_of(user_id: u64) -> laravel::Result<Option<CashierShift>> {
     CashierShift::query()
+        .filter(CashierShift::branch_id.eq(Branch::current_id()))
         .filter(CashierShift::user_id.eq(user_id) & CashierShift::closed_at.is_null())
         .first()
         .await

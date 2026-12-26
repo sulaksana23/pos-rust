@@ -3,9 +3,9 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::actions::modifiers;
 use crate::actions::self_order::{self, SelfOrderLine};
-use crate::models::{DiningTable, Modifier, ModifierGroup, Product};
+use crate::actions::{modifiers, stock};
+use crate::models::{Branch, DiningTable, Modifier, ModifierGroup, Product};
 
 async fn resolve_table(token: &str) -> laravel::Result<DiningTable> {
     let table = DiningTable::query()
@@ -14,7 +14,11 @@ async fn resolve_table(token: &str) -> laravel::Result<DiningTable> {
         .await?;
 
     match table {
-        Some(table) if table.is_active => Ok(table),
+        Some(table) if table.is_active => {
+            Branch::enter(table.branch_id);
+
+            Ok(table)
+        }
         _ => Err(laravel::abort(404)),
     }
 }
@@ -37,6 +41,7 @@ pub async fn show(Params(token): Params<String>) -> laravel::Result<Page> {
     let table = resolve_table(&token).await?;
     let token = table.public_token.clone().unwrap_or_default();
 
+    let levels = stock::levels().await?;
     let mut products = Vec::new();
 
     for product in Product::query()
@@ -91,7 +96,7 @@ pub async fn show(Params(token): Params<String>) -> laravel::Result<Page> {
             "category": product.category,
             "image": product.image,
             "price": product.price,
-            "stock": product.stock,
+            "stock": levels.of(&product),
             "modifier_groups": modifier_groups.iter().map(|group| json!({
                 "id": group.id,
                 "name": group.name,

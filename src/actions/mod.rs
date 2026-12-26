@@ -8,3 +8,5 @@ pub mod reports;
 pub mod returns;
 pub mod sales;
 pub mod self_order;
+pub mod stock;
+pub mod transfers;

@@ -1,4 +1,6 @@
 pub mod activity_log;
+pub mod branch;
+pub mod branch_stock;
 pub mod cash_closing;
 pub mod cashier_shift;
 pub mod category;
@@ -15,6 +17,7 @@ pub mod product_batch;
 pub mod purchase;
 pub mod setting;
 pub mod stock_adjustment;
+pub mod stock_transfer;
 pub mod supplier;
 pub mod table_reservation;
 pub mod transaction;
@@ -23,6 +26,8 @@ pub mod user;
 pub mod voucher;
 
 pub use activity_log::{ACTIONS as ACTIVITY_ACTIONS, ActivityLog};
+pub use branch::{Branch, BranchFactory};
+pub use branch_stock::BranchStock;
 pub use cash_closing::CashClosing;
 pub use cashier_shift::{CashDirection, CashierShift, CashierShiftMovement};
 pub use category::{Category, CategoryFactory};
@@ -39,6 +44,7 @@ pub use product_batch::ProductBatch;
 pub use purchase::{Purchase, PurchaseFactory, PurchaseItem, PurchasePayment, PurchaseStatus};
 pub use setting::Setting;
 pub use stock_adjustment::{StockAdjustment, StockAdjustmentReason};
+pub use stock_transfer::{StockTransfer, StockTransferItem};
 pub use supplier::{Supplier, SupplierFactory};
 pub use table_reservation::{ReservationStatus, SLOT_MINUTES, TableReservation, TableReservationFactory};
 pub use transaction::{

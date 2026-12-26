@@ -41,6 +41,8 @@ impl KitchenStatus {
 #[model]
 pub struct KitchenTicket {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub ticket_no: String,
     pub open_bill_id: Option<u64>,
     pub transaction_id: Option<u64>,

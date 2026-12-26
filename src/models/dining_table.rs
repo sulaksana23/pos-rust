@@ -6,6 +6,8 @@ use laravel::time::Timestamp;
 #[model]
 pub struct DiningTable {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub number: String,
     pub public_token: Option<String>,
     pub capacity: Option<i64>,

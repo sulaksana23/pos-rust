@@ -6,7 +6,7 @@ use laravel::validation::{Rule, Rules, invalid};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::models::{ActivityLog, Role, User};
+use crate::models::{ActivityLog, Branch, Role, User};
 use crate::support::clock::StoreClock;
 
 #[laravel::query]
@@ -29,11 +29,12 @@ pub struct StoreUserForm {
     #[validate(required, one_of([Role::Admin, Role::Kasir]))]
     pub role: Role,
     pub active: Option<bool>,
+    pub branch_id: Option<u64>,
 }
 
 impl StoreUserForm {
     async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        Ok(rules)
+        Ok(rules.field("branch_id", [active_branch()]))
     }
 }
 
@@ -49,6 +50,7 @@ pub struct UpdateUserForm {
     #[validate(required, one_of([Role::Admin, Role::Kasir]))]
     pub role: Role,
     pub active: Option<bool>,
+    pub branch_id: Option<u64>,
 }
 
 impl UpdateUserForm {
@@ -63,8 +65,25 @@ impl UpdateUserForm {
             None => Rule::unique(User::email),
         };
 
-        Ok(rules.field("email", [email]))
+        Ok(rules.field("email", [email]).field("branch_id", [active_branch()]))
     }
+}
+
+fn active_branch() -> laravel::validation::Exists {
+    Rule::exists(Branch::id)
+        .filter(Branch::active())
+        .message("Pilih cabang yang masih aktif.")
+}
+
+async fn branches() -> laravel::Result<Vec<Value>> {
+    Ok(Branch::query()
+        .filter(Branch::active())
+        .order_by(Branch::id)
+        .get()
+        .await?
+        .iter()
+        .map(|branch| json!({ "id": branch.id, "name": branch.name }))
+        .collect())
 }
 
 /// Application users with how many sales each one rang up.
@@ -92,6 +111,7 @@ pub async fn index(Query(filters): Query<UserFilters>) -> laravel::Result<Page> 
     };
 
     let users = query()
+        .with(User::branch)
         .with_count(User::transactions)
         .order_by(User::name)
         .paginate(10)
@@ -105,6 +125,7 @@ pub async fn index(Query(filters): Query<UserFilters>) -> laravel::Result<Page> 
                 "role": user.role,
                 "role_label": user.role.label(),
                 "active": user.active,
+                "branch": user.branch.name,
                 "transactions_count": user.transactions.count(),
                 "created_at": clock.date_of(user.created_at).format("%d/%m/%Y").to_string(),
             })
@@ -133,6 +154,7 @@ pub async fn create() -> laravel::Result<Page> {
         "Users/Create",
         props! {
             roles => roles(),
+            branches => branches().await?,
         },
     ))
 }
@@ -149,6 +171,7 @@ pub async fn store(
         password: &form.password,
         role: form.role,
         active,
+        branch_id: form.branch_id.unwrap_or_else(Branch::current_id),
     })
     .await?;
 
@@ -177,8 +200,10 @@ pub async fn edit(user: User) -> laravel::Result<Page> {
                 "email": user.email,
                 "role": user.role,
                 "active": user.active,
+                "branch_id": user.branch_id,
             }),
             roles => roles(),
+            branches => branches().await?,
         },
     ))
 }
@@ -217,6 +242,13 @@ pub async fn update(
         before.insert("active".to_owned(), json!(user.active));
     }
 
+    let branch_id = form.branch_id.unwrap_or(user.branch_id);
+
+    if user.branch_id != branch_id {
+        changed.push("branch_id");
+        before.insert("branch_id".to_owned(), json!(user.branch_id));
+    }
+
     if form.password.is_some() {
         changed.push("password");
     }
@@ -227,6 +259,7 @@ pub async fn update(
             email: &form.email,
             role: form.role,
             active,
+            branch_id,
             password,
         })
         .await?;
@@ -236,6 +269,7 @@ pub async fn update(
             email: &form.email,
             role: form.role,
             active,
+            branch_id,
         })
         .await?;
     }

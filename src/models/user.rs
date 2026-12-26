@@ -1,11 +1,11 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
-use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::Transaction;
+use crate::models::{Branch, Transaction};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -27,6 +27,8 @@ impl Role {
 #[derive(Authenticatable)]
 pub struct User {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub name: String,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
@@ -41,6 +43,8 @@ pub struct User {
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
+    #[belongs_to]
+    pub branch: BelongsTo<Branch>,
     #[has_many]
     pub transactions: HasMany<Transaction>,
 }

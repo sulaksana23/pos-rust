@@ -86,7 +86,8 @@ export default function Edit({
                         Pengaturan Toko
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-500">
-                        Identitas toko, zona waktu, pajak, poin member, dan printer thermal.
+                        Identitas toko, zona waktu, pajak, poin member, dan printer thermal. Cabang bisa punya alamat,
+                        zona waktu, dan printer sendiri di menu Cabang.
                     </p>
                 </div>
             </div>

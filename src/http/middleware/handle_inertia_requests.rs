@@ -2,7 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Setting, User};
+use crate::models::{Branch, Setting, User};
 use crate::support::clock::StoreClock;
 
 pub struct HandleInertiaRequests;
@@ -11,9 +11,25 @@ impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
 
+        let branch = Branch::current().await?;
+        let branches: Vec<_> = if user.is_some() {
+            Branch::query()
+                .filter(Branch::active())
+                .order_by(Branch::id)
+                .get()
+                .await?
+                .iter()
+                .map(|branch| json!({ "id": branch.id, "name": branch.name }))
+                .collect()
+        } else {
+            Vec::new()
+        };
+
         Ok(props! {
             version => env!("CARGO_PKG_VERSION"),
             today => StoreClock::load().await?.today().to_string(),
+            branch => json!({ "id": branch.id, "name": branch.name }),
+            branches,
             storeName => Setting::store_name().await?,
             name => laravel::config().app.name.clone(),
             auth => json!({

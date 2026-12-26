@@ -6,6 +6,8 @@ use crate::models::{PaymentMethod, User};
 #[model]
 pub struct TransactionReturn {
     pub id: u64,
+    #[default]
+    pub branch_id: u64,
     pub transaction_id: u64,
     pub user_id: u64,
     pub reason: String,

@@ -3,9 +3,9 @@ use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
 use laravel::time::{Timestamp, ZonedDateTime};
 
-use crate::models::Setting;
+use crate::models::Branch;
 
-/// The shop's local time. The database keeps UTC; this decides which business day a
+/// A branch's local time. The database keeps UTC; this decides which business day a
 /// timestamp belongs to and how it reads on screens and receipts.
 #[derive(Clone)]
 pub struct StoreClock {
@@ -13,9 +13,14 @@ pub struct StoreClock {
 }
 
 impl StoreClock {
+    /// The current branch's clock.
     pub async fn load() -> laravel::Result<Self> {
+        Self::at(&Branch::current().await?).await
+    }
+
+    pub async fn at(branch: &Branch) -> laravel::Result<Self> {
         Ok(Self {
-            zone: TimeZone::get(&Setting::timezone().await?)?,
+            zone: TimeZone::get(&branch.local_timezone().await?)?,
         })
     }
 

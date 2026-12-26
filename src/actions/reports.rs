@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, HashMap};
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
-use crate::models::{DebtPayment, Expense, PaymentMethod, Product, Transaction, TransactionReturn, TransactionStatus};
+use crate::models::{
+    Branch, DebtPayment, Expense, PaymentMethod, Product, Transaction, TransactionReturn, TransactionStatus,
+};
 use crate::support::clock::StoreClock;
 
 struct Dataset {
@@ -22,7 +24,8 @@ async fn load(from: Date, to: Date) -> laravel::Result<Dataset> {
 
     let transactions: Vec<Transaction> = Transaction::query()
         .filter(
-            Transaction::status.eq(TransactionStatus::Completed)
+            Transaction::branch_id.eq(Branch::current_id())
+                & Transaction::status.eq(TransactionStatus::Completed)
                 & Transaction::created_at.ge(start)
                 & Transaction::created_at.lt(end),
         )
@@ -33,7 +36,11 @@ async fn load(from: Date, to: Date) -> laravel::Result<Dataset> {
         .await?;
 
     let returns: Vec<TransactionReturn> = TransactionReturn::query()
-        .filter(TransactionReturn::created_at.ge(start) & TransactionReturn::created_at.lt(end))
+        .filter(
+            TransactionReturn::branch_id.eq(Branch::current_id())
+                & TransactionReturn::created_at.ge(start)
+                & TransactionReturn::created_at.lt(end),
+        )
         .with(TransactionReturn::items)
         .order_by(TransactionReturn::id)
         .get()
@@ -56,12 +63,16 @@ async fn load(from: Date, to: Date) -> laravel::Result<Dataset> {
     };
 
     let expenses: Vec<Expense> = Expense::query()
-        .filter(Expense::date.ge(from) & Expense::date.le(to))
+        .filter(Expense::branch_id.eq(Branch::current_id()) & Expense::date.ge(from) & Expense::date.le(to))
         .get()
         .await?;
 
     let debt_payments: Vec<DebtPayment> = DebtPayment::query()
-        .filter(DebtPayment::created_at.ge(start) & DebtPayment::created_at.lt(end))
+        .filter(
+            DebtPayment::branch_id.eq(Branch::current_id())
+                & DebtPayment::created_at.ge(start)
+                & DebtPayment::created_at.lt(end),
+        )
         .get()
         .await?;
 
@@ -505,6 +516,57 @@ fn item_category(data: &Dataset, item: &crate::models::TransactionItem) -> Strin
     "Tanpa kategori".to_owned()
 }
 
+/// Every active branch side by side, each counted by its own clock. Empty with a single branch.
+pub async fn by_branch(from: Date, to: Date) -> laravel::Result<Vec<Value>> {
+    if !Branch::has_several().await? {
+        return Ok(Vec::new());
+    }
+
+    let mut rows = Vec::new();
+
+    for branch in Branch::query()
+        .filter(Branch::active())
+        .order_by(Branch::id)
+        .get()
+        .await?
+    {
+        let (start, end) = StoreClock::at(&branch).await?.days(from, to)?;
+        let sales = || {
+            Transaction::query().filter(
+                Transaction::branch_id.eq(branch.id)
+                    & Transaction::status.eq(TransactionStatus::Completed)
+                    & Transaction::created_at.ge(start)
+                    & Transaction::created_at.lt(end),
+            )
+        };
+        let sold = sales().sum(Transaction::total).await?.unwrap_or(0);
+        let refunded = TransactionReturn::query()
+            .filter(
+                TransactionReturn::branch_id.eq(branch.id)
+                    & TransactionReturn::created_at.ge(start)
+                    & TransactionReturn::created_at.lt(end),
+            )
+            .sum(TransactionReturn::refund_total)
+            .await?
+            .unwrap_or(0);
+        let expenses = Expense::query()
+            .filter(Expense::branch_id.eq(branch.id) & Expense::date.ge(from) & Expense::date.le(to))
+            .sum(Expense::amount)
+            .await?
+            .unwrap_or(0);
+
+        rows.push(json!({
+            "id": branch.id,
+            "name": branch.name,
+            "count": sales().count().await?,
+            "revenue": sold - refunded,
+            "expenses": expenses,
+        }));
+    }
+
+    Ok(rows)
+}
+
 /// Rows for the CSV export, already net of returns. Fully returned items are skipped.
 pub async fn export_rows(from: Date, to: Date) -> laravel::Result<Vec<Vec<String>>> {
     let clock = StoreClock::load().await?;
@@ -512,7 +574,8 @@ pub async fn export_rows(from: Date, to: Date) -> laravel::Result<Vec<Vec<String
 
     let transactions: Vec<Transaction> = Transaction::query()
         .filter(
-            Transaction::status.eq(TransactionStatus::Completed)
+            Transaction::branch_id.eq(Branch::current_id())
+                & Transaction::status.eq(TransactionStatus::Completed)
                 & Transaction::created_at.ge(start)
                 & Transaction::created_at.lt(end),
         )
@@ -523,7 +586,11 @@ pub async fn export_rows(from: Date, to: Date) -> laravel::Result<Vec<Vec<String
         .await?;
 
     let returns: Vec<TransactionReturn> = TransactionReturn::query()
-        .filter(TransactionReturn::created_at.ge(start) & TransactionReturn::created_at.lt(end))
+        .filter(
+            TransactionReturn::branch_id.eq(Branch::current_id())
+                & TransactionReturn::created_at.ge(start)
+                & TransactionReturn::created_at.lt(end),
+        )
         .with(TransactionReturn::items)
         .get()
         .await?;

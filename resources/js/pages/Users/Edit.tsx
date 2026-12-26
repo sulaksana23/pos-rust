@@ -5,9 +5,17 @@ import Icon from '../../components/Icon';
 import AppLayout from '../../layouts/AppLayout';
 
 type RoleOption = { value: string; label: string };
-type EditableUser = { id: number; name: string; email: string; role: string; active: boolean };
+type EditableUser = { id: number; name: string; email: string; role: string; active: boolean; branch_id: number };
 
-export default function Edit({ user, roles }: { user: EditableUser; roles: RoleOption[] }) {
+export default function Edit({
+    user,
+    roles,
+    branches,
+}: {
+    user: EditableUser;
+    roles: RoleOption[];
+    branches: { id: number; name: string }[];
+}) {
     const [form, setForm] = useState({
         name: user.name,
         email: user.email,
@@ -15,6 +23,7 @@ export default function Edit({ user, roles }: { user: EditableUser; roles: RoleO
         password_confirmation: '',
         role: user.role,
         active: user.active,
+        branch_id: user.branch_id,
     });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
@@ -32,6 +41,7 @@ export default function Edit({ user, roles }: { user: EditableUser; roles: RoleO
             email: form.email,
             role: form.role,
             active: form.active,
+            branch_id: form.branch_id,
         };
         const payload =
             form.password !== ''
@@ -134,6 +144,29 @@ export default function Edit({ user, roles }: { user: EditableUser; roles: RoleO
                         </select>
                         {errors.role && <p className="mt-1 text-[11px] text-rose-600">{errors.role}</p>}
                     </div>
+                    {branches.length > 1 && (
+                        <div>
+                            <label htmlFor="branch_id" className={labelClass}>
+                                Cabang
+                            </label>
+                            <select
+                                id="branch_id"
+                                value={form.branch_id}
+                                onChange={(event) => setForm({ ...form, branch_id: Number(event.target.value) })}
+                                className={inputClass}
+                            >
+                                {branches.map((option) => (
+                                    <option key={option.id} value={option.id}>
+                                        {option.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <p className="mt-1 text-[11px] text-slate-500">
+                                Kasir hanya bekerja di cabang ini. Admin bisa pindah kapan saja.
+                            </p>
+                            {errors.branch_id && <p className="mt-1 text-[11px] text-rose-600">{errors.branch_id}</p>}
+                        </div>
+                    )}
                     <label className="flex items-center gap-2 text-xs text-slate-700">
                         <input
                             type="checkbox"

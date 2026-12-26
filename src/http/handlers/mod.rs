@@ -1,5 +1,6 @@
 pub mod activity_logs;
 pub mod backups;
+pub mod branches;
 pub mod cash_closings;
 pub mod categories;
 pub mod customers;
@@ -23,6 +24,7 @@ pub mod self_order;
 pub mod settings;
 pub mod shifts;
 pub mod stock_adjustments;
+pub mod stock_transfers;
 pub mod suppliers;
 pub mod tables;
 pub mod transactions;

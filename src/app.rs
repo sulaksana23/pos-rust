@@ -1,7 +1,7 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
-use crate::http::middleware::HandleInertiaRequests;
+use crate::http::middleware::{HandleInertiaRequests, use_branch};
 use crate::models::User;
 use crate::routes;
 use crate::support::money;
@@ -24,6 +24,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
+                web.append(use_branch);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })

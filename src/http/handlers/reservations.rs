@@ -6,7 +6,7 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::http::handlers::tables::active_tables;
-use crate::models::{DiningTable, ReservationStatus, TableReservation, User};
+use crate::models::{Branch, DiningTable, ReservationStatus, TableReservation, User};
 use crate::support::clock::StoreClock;
 
 #[laravel::query]
@@ -38,7 +38,11 @@ impl ReservationForm {
     /// Builds the validated reservation attributes, checking the table is active and the slot free.
     async fn into_data(self, ignore_id: Option<u64>) -> laravel::Result<ReservationData> {
         let table = DiningTable::query()
-            .filter(DiningTable::id.eq(self.dining_table_id) & DiningTable::active())
+            .filter(
+                DiningTable::id.eq(self.dining_table_id)
+                    & DiningTable::branch_id.eq(Branch::current_id())
+                    & DiningTable::active(),
+            )
             .first()
             .await?;
 
@@ -132,7 +136,11 @@ pub async fn index(Query(filters): Query<ReservationFilters>) -> laravel::Result
     let end = start.checked_add(1.day())?;
 
     let day_reservations: Vec<TableReservation> = TableReservation::query()
-        .filter(TableReservation::reserved_at.ge(start) & TableReservation::reserved_at.lt(end))
+        .filter(
+            TableReservation::branch_id.eq(Branch::current_id())
+                & TableReservation::reserved_at.ge(start)
+                & TableReservation::reserved_at.lt(end),
+        )
         .order_by(TableReservation::reserved_at)
         .order_by(TableReservation::id)
         .get()
@@ -219,6 +227,7 @@ pub async fn store(
     );
 
     create!(TableReservation {
+        branch_id: Branch::current_id(),
         dining_table_id: Some(data.dining_table_id),
         table_number: &data.table_number,
         customer_name: &data.customer_name,
