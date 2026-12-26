@@ -649,7 +649,7 @@ pub async fn export_rows(from: Date, to: Date) -> laravel::Result<Vec<Vec<String
 pub fn csv_field(value: &str) -> String {
     let needs_quotes = value
         .chars()
-        .any(|character| matches!(character, ',' | '"' | '\n' | '\r' | '\t' | ' '));
+        .any(|character| matches!(character, ',' | ';' | '"' | '\n' | '\r' | '\t' | ' '));
 
     if needs_quotes {
         format!("\"{}\"", value.replace('"', "\"\""))

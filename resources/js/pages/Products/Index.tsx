@@ -125,7 +125,14 @@ export default function Index({
                 </div>
 
                 {user?.is_admin && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                        <Link
+                            href="/products/import"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-cyan-300 hover:text-cyan-700"
+                        >
+                            <Icon name="document-text" className="h-3.5 w-3.5" />
+                            Impor / Ekspor
+                        </Link>
                         <Link
                             href="/products/labels"
                             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-cyan-300 hover:text-cyan-700"

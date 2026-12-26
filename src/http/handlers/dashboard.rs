@@ -6,7 +6,9 @@ use laravel::time::civil::Date;
 use serde_json::json;
 
 use crate::actions::{expiry, stock};
-use crate::models::{Branch, Product, StockTransfer, Transaction, TransactionReturn, TransactionStatus, User};
+use crate::models::{
+    Branch, Product, Role, Setting, StockTransfer, Transaction, TransactionReturn, TransactionStatus, User,
+};
 use crate::support::clock::StoreClock;
 use crate::support::money;
 
@@ -249,9 +251,12 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         None
     };
 
+    let setup = if user.is_admin() { setup_steps().await? } else { None };
+
     Ok(inertia::render(
         "Dashboard",
         props! {
+            setup,
             stats,
             expiry,
             incoming => StockTransfer::query()
@@ -265,4 +270,21 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
             lowStockProducts => low_stock_products,
         },
     ))
+}
+
+/// What a new shop still has to fill in. Gone for good after the first sale.
+async fn setup_steps() -> laravel::Result<Option<serde_json::Value>> {
+    if Transaction::query().exists().await? {
+        return Ok(None);
+    }
+
+    let store_named = Setting::get("store_name")
+        .await?
+        .is_some_and(|name| !name.trim().is_empty());
+
+    Ok(Some(json!({
+        "store": store_named,
+        "products": Product::query().exists().await?,
+        "cashier": User::query().filter(User::role.eq(Role::Kasir) & User::active.eq(true)).exists().await?,
+    })))
 }

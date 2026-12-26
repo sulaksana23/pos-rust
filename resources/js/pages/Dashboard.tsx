@@ -58,8 +58,10 @@ export default function Dashboard({
     lowStockProducts,
     expiry,
     incoming,
+    setup,
 }: {
     incoming: number;
+    setup: Setup | null;
     expiry: { expired: number; soon: number; days: number } | null;
     stats: Stat[];
     weekly: WeeklyDay[];
@@ -115,6 +117,8 @@ export default function Dashboard({
                     </Link>
                 </div>
             </div>
+
+            {setup && <SetupGuide setup={setup} />}
 
             {incoming > 0 && (
                 <Link
@@ -436,5 +440,78 @@ export default function Dashboard({
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+type Setup = { store: boolean; products: boolean; cashier: boolean };
+
+function SetupGuide({ setup }: { setup: Setup }) {
+    const steps = [
+        {
+            done: setup.store,
+            title: 'Isi data toko',
+            hint: 'Nama, alamat, dan zona waktu untuk struk dan laporan.',
+            links: [{ href: '/settings', label: 'Buka Pengaturan' }],
+        },
+        {
+            done: setup.products,
+            title: 'Masukkan produk',
+            hint: 'Banyak produk bisa dimasukkan sekaligus dari Excel.',
+            links: [
+                { href: '/products/import', label: 'Impor dari Excel' },
+                { href: '/products/create', label: 'Tambah satu' },
+            ],
+        },
+        {
+            done: setup.cashier,
+            title: 'Buat akun kasir',
+            hint: 'Lewati bila kamu sendiri yang menjaga kasir.',
+            links: [{ href: '/users/create', label: 'Tambah kasir' }],
+        },
+        {
+            done: false,
+            title: 'Catat penjualan pertama',
+            hint: 'Setelah ini, daftar langkah awal hilang.',
+            links: setup.products ? [{ href: '/kasir', label: 'Buka Kasir' }] : [],
+        },
+    ];
+
+    return (
+        <section className="mt-3.5 rounded-xl border border-slate-200 bg-white p-4">
+            <h3 className="text-[13px] font-semibold text-slate-800">Langkah awal</h3>
+            <ol className="mt-2 divide-y divide-slate-100">
+                {steps.map((step, index) => (
+                    <li key={step.title} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
+                        <span
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                                step.done ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                            }`}
+                        >
+                            {step.done ? <Icon name="check" className="h-3.5 w-3.5" /> : index + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                            <p className={`text-xs font-medium ${step.done ? 'text-slate-500' : 'text-slate-800'}`}>
+                                {step.title}
+                                {step.done && <span className="sr-only"> (selesai)</span>}
+                            </p>
+                            {!step.done && <p className="text-[11px] text-slate-500">{step.hint}</p>}
+                        </div>
+                        {!step.done && (
+                            <div className="flex w-full gap-3 pl-9 sm:w-auto sm:pl-0">
+                                {step.links.map((link) => (
+                                    <Link
+                                        key={link.href}
+                                        href={link.href}
+                                        className="text-xs font-semibold text-cyan-700 hover:underline"
+                                    >
+                                        {link.label}
+                                    </Link>
+                                ))}
+                            </div>
+                        )}
+                    </li>
+                ))}
+            </ol>
+        </section>
     );
 }

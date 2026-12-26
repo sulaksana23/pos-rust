@@ -3,7 +3,7 @@
 English | [Bahasa Indonesia](README.id.md)
 
 [![CI](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.6.0-0891b2)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.7.0-0891b2)](CHANGELOG.md)
 
 A point of sale for cafes and restaurants: cashier, table QR ordering, kitchen board, stock, purchasing and reports. Built with Laravel for Rust, React and PostgreSQL. The interface is in Indonesian.
 
@@ -22,6 +22,14 @@ The PHP version is on the [`php-laravel` branch of pos](https://github.com/sulak
 Dine-in, takeaway and delivery, with options, notes, discounts, vouchers, member points and tax. Take cash, QRIS, transfer, card or a mix. Unpaid orders can be saved, moved to another table, merged or split.
 
 ![Receipt after payment](docs/images/struk.png)
+
+### Starting from an empty shop
+
+The dashboard lists the first steps until the first sale is recorded. Products can be brought in all at once from Excel as a CSV file, and the same file can be exported again to change many prices.
+
+![First steps on the dashboard](docs/images/langkah-awal.png)
+
+![Importing products from CSV](docs/images/impor-produk.png)
 
 ### Barcodes and wholesale prices
 
@@ -210,13 +218,13 @@ npm run dev                     # http://localhost:8000
 
 Sign in with `admin@pos.test` and the password `password`.
 
-> **Don't run `db:seed` on a live server.** It creates an administrator with the password shown here. Without sample data, the first account registered at `/register` becomes the administrator, then registration closes.
+> **Don't run `db:seed` on a live server.** It creates an administrator with the password shown here. Without sample data, the first account registered at `/register` becomes the administrator, then registration closes. To clear the sample data on your own computer, run `cargo run -- migrate:fresh`; it deletes everything.
 
 | Command | What it does |
 | --- | --- |
 | `cargo run -- reverb:start` | Run live updates for the kitchen board |
 | `cargo run -- schedule:work` | Run the scheduled daily backup |
-| `cargo test` | Run the 200 tests; needs PostgreSQL |
+| `cargo test` | Run the 206 tests; needs PostgreSQL |
 | `cargo clippy --all-targets` | Check the Rust code |
 | `npm run check` | Check frontend formatting and types |
 | `npm run build` | Build the frontend for production |
@@ -243,7 +251,7 @@ Sign in with `admin@pos.test` and the password `password`.
 
 ## Current limits
 
-- **Time zone.** Each installation uses one time zone: WIB, WITA or WIT, chosen under Pengaturan (Settings). WITA is the default; `POS_TIMEZONE` changes it.
+- **Time zone.** WIB, WITA or WIT. Each branch can use its own; left empty, it follows Pengaturan (Settings). WITA is the default; `POS_TIMEZONE` changes it.
 - **WhatsApp** opens with the message filled in; staff press send themselves.
 - **QRIS, transfer and card** payments are recorded by the cashier. No payment provider is connected yet.
 

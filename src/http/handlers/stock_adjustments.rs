@@ -9,6 +9,7 @@ use crate::actions::reports::csv_line;
 use crate::actions::{expiry, stock};
 use crate::models::{Branch, Product, StockAdjustment, StockAdjustmentReason, User};
 use crate::support::clock::StoreClock;
+use crate::support::csv;
 
 #[laravel::query]
 pub struct StockAdjustmentFilters {
@@ -251,39 +252,6 @@ pub async fn export() -> laravel::Result<Response> {
     ]))
 }
 
-/// Splits one CSV line into trimmed fields, honouring double quotes like PHP's fgetcsv.
-fn csv_fields(line: &str) -> Vec<String> {
-    let mut fields: Vec<String> = Vec::new();
-    let mut current = String::new();
-    let mut quoted = false;
-    let mut chars = line.chars().peekable();
-
-    while let Some(character) = chars.next() {
-        if quoted {
-            if character == '"' {
-                if chars.peek() == Some(&'"') {
-                    chars.next();
-                    current.push('"');
-                } else {
-                    quoted = false;
-                }
-            } else {
-                current.push(character);
-            }
-        } else if character == '"' {
-            quoted = true;
-        } else if character == ',' {
-            fields.push(current.trim().to_owned());
-            current = String::new();
-        } else {
-            current.push(character);
-        }
-    }
-
-    fields.push(current.trim().to_owned());
-    fields
-}
-
 /// Bulk stock import from a CSV with `sku` and `stok` columns. Every row is checked
 /// before anything is written, so one bad row leaves all stock untouched.
 pub async fn import(
@@ -291,18 +259,15 @@ pub async fn import(
     Valid(form): Valid<StockImportForm>,
 ) -> laravel::Result<Redirect> {
     let bytes = form.file.bytes().await?;
-    let text = String::from_utf8_lossy(&bytes).to_string();
+    let text = csv::decode(&bytes);
     let mut lines = text.lines();
 
     let Some(header_line) = lines.next() else {
         invalid!(file => "File CSV kosong.");
     };
 
-    let header_line = header_line.trim_start_matches('\u{feff}');
-    let header: Vec<String> = csv_fields(header_line)
-        .into_iter()
-        .map(|column| column.to_lowercase())
-        .collect();
+    let separator = csv::separator(header_line);
+    let header = csv::header(header_line, separator);
     let sku_index = header.iter().position(|column| column == "sku");
     let stock_index = header.iter().position(|column| column == "stok");
 
@@ -321,7 +286,7 @@ pub async fn import(
             continue;
         }
 
-        let data = csv_fields(line);
+        let data = csv::fields(line, separator);
         let sku = data.get(sku_index).cloned().unwrap_or_default();
         let stock_raw = data.get(stock_index).cloned().unwrap_or_default();
 

@@ -2,6 +2,23 @@
 
 Nomor versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## 0.7.0 - 2026-12-26
+
+### Baru
+
+- Impor produk dari Excel lewat file CSV. Produk baru ditambahkan dan yang sudah ada diperbarui berdasarkan SKU. Kategori yang belum ada dibuat otomatis.
+- Semua baris diperiksa dulu. Bila ada yang salah, tidak ada yang disimpan dan nomor barisnya ditampilkan.
+- Ekspor semua produk ke file yang sama, untuk diubah lalu diimpor lagi.
+- Langkah awal di Dashboard untuk toko baru: data toko, produk, akun kasir, dan penjualan pertama. Hilang setelah ada penjualan.
+
+### Diperbaiki
+
+- Impor stok kini membaca CSV dari Excel berbahasa Indonesia, yang memakai titik koma.
+
+### Perlu diketahui
+
+- Stok produk yang sudah ada tidak berubah lewat impor produk; pakai Penyesuaian Stok agar alasannya tercatat.
+
 ## 0.6.0 - 2026-12-26
 
 ### Baru
