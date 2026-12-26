@@ -1,6 +1,6 @@
 use app::models::{
-    Branch, BranchPrice, BranchStock, CashClosing, DiningTable, OpenBill, Product, ProductBatch, Purchase, Setting,
-    StockAdjustment, StockTransfer, Supplier, Transaction, User,
+    Branch, BranchPrice, BranchStock, CashClosing, DiningTable, OpenBill, OpenBillItem, Product, ProductBatch,
+    Purchase, Setting, StockAdjustment, StockTransfer, Supplier, Transaction, User,
 };
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -571,6 +571,13 @@ async fn a_branch_can_sell_at_its_own_price(app: Application) -> laravel::Result
         .assert_inertia()
         .equals("product.price", 10_000)
         .equals("branchPrices.1.price", 12_000);
+
+    app.post("/open-bills")
+        .acting_as(&shop.budi)
+        .json(json!({ "order_type": "takeaway", "items": [{ "product_id": shop.rice.id, "qty": 1 }] }))
+        .await
+        .assert_ok();
+    assert_eq!(OpenBillItem::query().first_or_fail().await?.price, 12_000);
 
     for (qty, total) in [(1, 12_000), (3, 27_000)] {
         app.post("/kasir")

@@ -4,7 +4,7 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::validation::invalid;
 
-use crate::actions::{kitchen, modifiers};
+use crate::actions::{kitchen, modifiers, stock};
 use crate::events::KitchenTicketsChanged;
 use crate::models::{
     Branch, KitchenStatus, KitchenTicket, ModifierSnapshot, OpenBill, OpenBillItem, OpenBillSource, OrderType, Product,
@@ -85,12 +85,13 @@ pub fn required_table_message(order_type: OrderType) -> &'static str {
 /// Persists the open bill draft, replacing its item list, and refreshes its kitchen ticket.
 pub async fn save(draft: &OpenBillDraft, user: &User) -> laravel::Result<OpenBill> {
     let product_ids: Vec<u64> = draft.items.iter().map(|line| line.product_id).collect();
+    let levels = stock::levels().await?;
     let products: HashMap<u64, Product> = Product::query()
         .filter(Product::id.is_in(&product_ids))
         .get()
         .await?
         .into_iter()
-        .map(|product| (product.id, product))
+        .map(|product| (product.id, levels.apply(product)))
         .collect();
 
     let mut prepared: Vec<PreparedLine> = Vec::with_capacity(draft.items.len());

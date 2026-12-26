@@ -9,7 +9,7 @@ Nomor versi mengikuti [Semantic Versioning](https://semver.org/).
 - Kiriman stok harus diterima dulu. Stok keluar dari cabang asal saat dikirim, dan baru masuk setelah cabang tujuan menghitung barangnya. Kekurangannya tercatat di kiriman dan di riwayat stok.
 - Kasir bisa menerima kiriman untuk cabangnya, dengan pemberitahuan di Dashboard. Mengirim dan membatalkan tetap khusus admin.
 - Kiriman yang belum diterima bisa dibatalkan; stok dan tanggal kedaluwarsanya kembali.
-- Harga per cabang, diisi di halaman edit produk. Yang kosong mengikuti harga jual biasa.
+- Harga per cabang untuk kasir, pesanan tersimpan, dan pesanan lewat QR meja, diisi di halaman edit produk. Yang kosong mengikuti harga jual biasa.
 
 ### Perlu diketahui
 
