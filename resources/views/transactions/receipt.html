@@ -146,7 +146,7 @@
                     <div class="row change"><span>Kembalian</span><span>{{ transaction.change|rupiah }}</span></div>
                 {% endif %}
             {% else %}
-                <div class="row"><span>{{ "Tunai" if is_cash else "Dibayar" }}</span><span>{{ transaction.cash|rupiah }}</span></div>
+                <div class="row"><span>{{ "Tunai" if is_cash else ("Kasbon" if is_credit else "Dibayar") }}</span><span>{{ transaction.cash|rupiah }}</span></div>
                 {% if is_cash %}
                     <div class="row change"><span>Kembalian</span><span>{{ transaction.change|rupiah }}</span></div>
                 {% endif %}
@@ -171,6 +171,9 @@
                     <div class="row"><span>Poin didapat</span><span>+{{ transaction.points_earned }}</span></div>
                 {% endif %}
                 <div class="row"><span>Saldo poin</span><span>{{ member.points }}</span></div>
+                {% if member.debt > 0 %}
+                    <div class="row"><span>Sisa kasbon</span><span>{{ member.debt|rupiah }}</span></div>
+                {% endif %}
             </div>
         {% endif %}
 

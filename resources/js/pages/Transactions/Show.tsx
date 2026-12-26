@@ -1,9 +1,11 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Icon from '../../components/Icon';
 import AppLayout from '../../layouts/AppLayout';
 import { rupiah } from '../../lib/format';
+import { receiptMessage, whatsappUrl } from '../../lib/whatsapp';
+import type { SharedProps } from '../../types';
 
 type Item = {
     id: number;
@@ -37,6 +39,7 @@ type TransactionReturn = {
     discount_share: number;
     tax_share: number;
     refund_total: number;
+    debt_reduction: number;
     cost_total: number;
     items: ReturnItem[];
 };
@@ -58,6 +61,7 @@ type Transaction = {
     order_note: string | null;
     table_number: string | null;
     customer_name: string | null;
+    customer_phone: string | null;
     points_earned: number;
     points_redeemed: number;
     points_discount: number;
@@ -92,6 +96,7 @@ export default function Show({
     exchangeProducts: ExchangeProduct[];
     printerEnabled: boolean;
 }) {
+    const { storeName } = usePage<SharedProps>().props;
     const isAdmin = exchangeProducts.length > 0;
     const [voidReason, setVoidReason] = useState('');
     const [returnReason, setReturnReason] = useState('');
@@ -151,6 +156,24 @@ export default function Show({
         });
     }
 
+    const whatsapp = whatsappUrl(
+        transaction.customer_phone,
+        receiptMessage({
+            storeName,
+            receiptNo: transaction.receipt_no,
+            date: transaction.created_at,
+            items: transaction.items.map((item) => ({
+                name: item.product_name,
+                qty: item.qty,
+                total: item.subtotal,
+            })),
+            discount: transaction.discount,
+            tax: transaction.tax,
+            total: transaction.total,
+            payments: transaction.payments.map((payment) => ({ label: payment.method_label, amount: payment.amount })),
+            change: transaction.change,
+        }),
+    );
     const returnable = transaction.items.filter((item) => item.remaining_qty > 0);
 
     return (
@@ -207,7 +230,7 @@ export default function Show({
                     )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Link
                         href="/transactions"
                         className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-cyan-300 hover:text-cyan-700"
@@ -228,6 +251,16 @@ export default function Show({
                         >
                             <Icon name="printer" className="h-3.5 w-3.5" /> Cetak ke Printer
                         </button>
+                    )}
+                    {transaction.status !== 'voided' && (
+                        <a
+                            href={whatsapp}
+                            target="_blank"
+                            rel="noopener"
+                            className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                        >
+                            Kirim WA
+                        </a>
                     )}
                     <a
                         href={`/transactions/${transaction.id}/receipt`}

@@ -6,8 +6,8 @@ use laravel::validation::ValidRequest;
 use serde_json::json;
 
 use crate::models::{
-    ActivityLog, CashClosing, Expense, PaymentMethod, Transaction, TransactionPayment, TransactionReturn,
-    TransactionStatus, User,
+    ActivityLog, CashClosing, DebtPayment, Expense, PaymentMethod, PurchasePayment, Transaction, TransactionPayment,
+    TransactionReturn, TransactionStatus, User,
 };
 use crate::support::clock::StoreClock;
 use crate::support::money;
@@ -33,6 +33,8 @@ pub struct CashClosingForm {
 pub struct CashSummary {
     pub cash_sales: i64,
     pub non_cash_sales: i64,
+    pub credit_sales: i64,
+    pub cash_debt_payments: i64,
     pub cash_refunds: i64,
     pub cash_expenses: i64,
     pub transaction_count: i64,
@@ -69,9 +71,14 @@ pub async fn summary_for_date(date: Date) -> laravel::Result<CashSummary> {
         .sum();
     let cash_change: i64 = transactions.iter().map(|transaction| transaction.change).sum();
     let cash_sales = cash_tendered - cash_change;
+    let credit_sales: i64 = payments
+        .iter()
+        .filter(|payment| payment.method == PaymentMethod::Credit)
+        .map(|payment| payment.amount)
+        .sum();
     let non_cash_sales: i64 = payments
         .iter()
-        .filter(|payment| payment.method != PaymentMethod::Cash)
+        .filter(|payment| !matches!(payment.method, PaymentMethod::Cash | PaymentMethod::Credit))
         .map(|payment| payment.amount)
         .sum();
 
@@ -79,18 +86,35 @@ pub async fn summary_for_date(date: Date) -> laravel::Result<CashSummary> {
         .filter(TransactionReturn::created_at.ge(start) & TransactionReturn::created_at.lt(end))
         .get()
         .await?;
+    let returned_ids: Vec<u64> = returns.iter().map(|row| row.transaction_id).collect();
+    let returned_sales: Vec<Transaction> = Transaction::query()
+        .filter(Transaction::id.is_in(&returned_ids))
+        .get()
+        .await?;
+    let cash_refunds: i64 = returns
+        .iter()
+        .filter_map(|row| {
+            let sale = returned_sales.iter().find(|sale| sale.id == row.transaction_id)?;
 
-    let mut cash_refunds = 0;
+            Some(row.cash_refund(sale.payment_method))
+        })
+        .sum();
 
-    for transaction_return in &returns {
-        if let Some(transaction) = transactions
-            .iter()
-            .find(|transaction| transaction.id == transaction_return.transaction_id)
-            && matches!(transaction.payment_method, PaymentMethod::Cash | PaymentMethod::Mixed)
-        {
-            cash_refunds += transaction_return.refund_total;
-        }
-    }
+    let cash_debt_payments = DebtPayment::query()
+        .filter(
+            DebtPayment::method.eq(PaymentMethod::Cash)
+                & DebtPayment::created_at.ge(start)
+                & DebtPayment::created_at.lt(end),
+        )
+        .sum(DebtPayment::amount)
+        .await?
+        .unwrap_or(0);
+
+    let supplier_payments = PurchasePayment::query()
+        .filter(PurchasePayment::payment_method.eq(PaymentMethod::Cash) & PurchasePayment::paid_at.eq(date))
+        .sum(PurchasePayment::amount)
+        .await?
+        .unwrap_or(0);
 
     let cash_expenses: i64 = Expense::query()
         .filter(Expense::payment_method.eq(PaymentMethod::Cash) & Expense::date.ge(date) & Expense::date.le(date))
@@ -98,11 +122,14 @@ pub async fn summary_for_date(date: Date) -> laravel::Result<CashSummary> {
         .await?
         .iter()
         .map(|expense| expense.amount)
-        .sum();
+        .sum::<i64>()
+        + supplier_payments;
 
     Ok(CashSummary {
         cash_sales,
         non_cash_sales,
+        credit_sales,
+        cash_debt_payments,
         cash_refunds,
         cash_expenses,
         transaction_count: transactions.len() as i64,
@@ -142,6 +169,7 @@ pub async fn index(Query(filters): Query<CashClosingFilters>) -> laravel::Result
                 "cashier": closing.user.name,
                 "opening_cash": closing.opening_cash,
                 "cash_sales": closing.cash_sales,
+                "cash_debt_payments": closing.cash_debt_payments,
                 "cash_refunds": closing.cash_refunds,
                 "cash_expenses": closing.cash_expenses,
                 "expected_cash": closing.expected_cash,
@@ -159,6 +187,7 @@ pub async fn index(Query(filters): Query<CashClosingFilters>) -> laravel::Result
             "cashier": closing.user.name,
             "opening_cash": closing.opening_cash,
             "cash_sales": closing.cash_sales,
+            "cash_debt_payments": closing.cash_debt_payments,
             "cash_refunds": closing.cash_refunds,
             "cash_expenses": closing.cash_expenses,
             "expected_cash": closing.expected_cash,
@@ -177,6 +206,8 @@ pub async fn index(Query(filters): Query<CashClosingFilters>) -> laravel::Result
             summary => json!({
                 "cash_sales": summary.cash_sales,
                 "non_cash_sales": summary.non_cash_sales,
+                "credit_sales": summary.credit_sales,
+                "cash_debt_payments": summary.cash_debt_payments,
                 "cash_refunds": summary.cash_refunds,
                 "cash_expenses": summary.cash_expenses,
                 "transaction_count": summary.transaction_count,
@@ -212,7 +243,9 @@ pub async fn store(
     }
 
     let summary = summary_for_date(date).await?;
-    let expected = form.opening_cash + summary.cash_sales - summary.cash_refunds - summary.cash_expenses;
+    let expected = form.opening_cash + summary.cash_sales + summary.cash_debt_payments
+        - summary.cash_refunds
+        - summary.cash_expenses;
     let difference = form.counted_cash - expected;
     let status = if difference == 0 {
         "sesuai"
@@ -231,6 +264,7 @@ pub async fn store(
         user_id: user.id,
         opening_cash: form.opening_cash,
         cash_sales: summary.cash_sales,
+        cash_debt_payments: summary.cash_debt_payments,
         cash_refunds: summary.cash_refunds,
         cash_expenses: summary.cash_expenses,
         expected_cash: expected,

@@ -1,6 +1,6 @@
 use app::models::{
-    CashClosing, Expense, ExpenseCategory, PaymentMethod, Product, Transaction, TransactionReturn, TransactionStatus,
-    User,
+    CashClosing, Expense, ExpenseCategory, PaymentMethod, Product, Purchase, PurchasePayment, Transaction,
+    TransactionReturn, TransactionStatus, User,
 };
 use laravel::db;
 use laravel::model::{create, update};
@@ -443,6 +443,40 @@ async fn cash_closing_subtracts_only_cash_expenses(app: Application) -> laravel:
     assert_eq!(closing.cash_expenses, 5_000);
     assert_eq!(closing.expected_cash, 135_000);
     assert_eq!(closing.difference, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn refunds_of_older_sales_and_cash_paid_to_suppliers_leave_the_drawer(app: Application) -> laravel::Result<()> {
+    travel(&app, "2026-12-17T21:00:00Z").await?;
+
+    let admin = User::factory().admin().create().await?;
+    let older = sale(&admin, "TRX-LAMA-0001", 30_000, PaymentMethod::Cash).await?;
+    let older_at: Timestamp = "2026-12-15T10:00:00Z".parse()?;
+    Transaction::query()
+        .filter(Transaction::id.eq(older.id))
+        .update_values(db::values! { created_at: older_at })
+        .await?;
+    record_return(&older, 12_000).await?;
+
+    let purchase = Purchase::factory().create().await?;
+    create!(PurchasePayment {
+        purchase_id: purchase.id,
+        user_id: admin.id,
+        paid_at: "2026-12-17".parse::<Date>()?,
+        amount: 25_000,
+        payment_method: PaymentMethod::Cash,
+    })
+    .await?;
+
+    app.get("/cash-closings?date=2026-12-17")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .satisfies("summary", |summary: Value| {
+            summary["cash_sales"] == 0 && summary["cash_refunds"] == 12_000 && summary["cash_expenses"] == 25_000
+        });
 
     Ok(())
 }

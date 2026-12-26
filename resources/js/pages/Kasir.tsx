@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import Icon from '../components/Icon';
@@ -6,6 +6,8 @@ import OpenBillsPanel, { type OpenBill } from '../components/OpenBillsPanel';
 import AppLayout from '../layouts/AppLayout';
 import { number, rupiah } from '../lib/format';
 import { errorMessage, getJson, postJson } from '../lib/http';
+import { receiptMessage, whatsappUrl } from '../lib/whatsapp';
+import type { SharedProps } from '../types';
 
 type ModifierOption = { id: number; name: string; price: number };
 type ModifierGroup = {
@@ -21,13 +23,16 @@ type KasirProduct = {
     name: string;
     category: string | null;
     image: string | null;
+    barcode: string | null;
     price: number;
+    wholesale_min_qty: number | null;
+    wholesale_price: number | null;
     stock: number;
     modifier_groups: ModifierGroup[];
 };
 type OrderTypeOption = { value: string; label: string };
 type LoyaltyConfig = { earn_per: number; point_value: number };
-type Customer = { id: number; name: string; phone: string | null; points: number };
+type Customer = { id: number; name: string; phone: string | null; points: number; debt: number };
 type VoucherInfo = {
     code: string;
     name: string;
@@ -77,6 +82,9 @@ type CartItem = {
     productId: number;
     name: string;
     price: number;
+    /** What each unit costs less once the product reaches its wholesale quantity. */
+    wholesaleOff: number;
+    wholesaleMinQty: number | null;
     stock: number;
     qty: number;
     discountValue: number;
@@ -92,8 +100,28 @@ const paymentMethods = [
     { value: 'qris', label: 'QRIS' },
     { value: 'transfer', label: 'Transfer' },
     { value: 'card', label: 'Kartu' },
+    { value: 'credit', label: 'Kasbon' },
 ];
 const quickCash = [5_000, 10_000, 20_000, 50_000];
+
+function wholesaleTerms(product: KasirProduct | undefined): Pick<CartItem, 'wholesaleOff' | 'wholesaleMinQty'> {
+    return {
+        wholesaleOff: product?.wholesale_price != null ? product.price - product.wholesale_price : 0,
+        wholesaleMinQty: product?.wholesale_min_qty ?? null,
+    };
+}
+
+/** Reprices every line, since a product's lines count together towards its wholesale quantity. */
+function withWholesale(cart: CartItem[]): CartItem[] {
+    return cart.map((item) => {
+        const qty = cart
+            .filter((other) => other.productId === item.productId)
+            .reduce((sum, other) => sum + other.qty, 0);
+        const applies = item.wholesaleMinQty !== null && qty >= item.wholesaleMinQty;
+
+        return applies ? { ...item, price: item.price - item.wholesaleOff } : item;
+    });
+}
 
 function lineTotal(item: CartItem): number {
     return item.price * item.qty;
@@ -132,7 +160,10 @@ export default function Kasir({
 }) {
     const [keyword, setKeyword] = useState('');
     const [activeCategory, setActiveCategory] = useState('all');
-    const [cart, setCart] = useState<CartItem[]>([]);
+    const { storeName } = usePage<SharedProps>().props;
+    const [retailCart, setCart] = useState<CartItem[]>([]);
+    const cart = useMemo(() => withWholesale(retailCart), [retailCart]);
+    const [scanError, setScanError] = useState('');
     const [discountValue, setDiscountValue] = useState(0);
     const [discountMode, setDiscountMode] = useState<'nominal' | 'percent'>('nominal');
     const [taxRate, setTaxRate] = useState(defaultTaxRate);
@@ -173,8 +204,12 @@ export default function Kasir({
                 target instanceof HTMLInputElement ||
                 target instanceof HTMLTextAreaElement ||
                 target instanceof HTMLSelectElement;
+            const shortcut = event.ctrlKey || event.metaKey || event.altKey;
             if (event.key === '/' && !typing) {
                 event.preventDefault();
+                searchRef.current?.focus();
+            } else if (/^[\w-]$/.test(event.key) && !typing && !shortcut) {
+                // Scanners type like a keyboard, so the search box catches a scan from anywhere...
                 searchRef.current?.focus();
             }
             if (event.key === 'Escape') {
@@ -213,6 +248,7 @@ export default function Kasir({
                 term === '' ||
                 product.name.toLowerCase().includes(term) ||
                 product.sku.toLowerCase().includes(term) ||
+                (product.barcode ?? '').toLowerCase().includes(term) ||
                 (product.category ?? '').toLowerCase().includes(term);
             return inCategory && matches;
         });
@@ -250,7 +286,13 @@ export default function Kasir({
         0,
     );
     const change = paidTotal - total;
-    const canSubmit = cart.length > 0 && paidTotal >= total && nonCashTotal <= total;
+    const usesCredit = payments.some((payment) => payment.method === 'credit');
+    const creditTotal = payments.reduce(
+        (sum, payment) => (payment.method === 'credit' ? sum + paymentAmount(payment) : sum),
+        0,
+    );
+    const needsCustomer = usesCredit && customer === null;
+    const canSubmit = cart.length > 0 && paidTotal >= total && nonCashTotal <= total && !needsCustomer;
 
     function cartQty(productId: number): number {
         return cart.filter((item) => item.productId === productId).reduce((sum, item) => sum + item.qty, 0);
@@ -260,6 +302,7 @@ export default function Kasir({
         const normalized = [...modifierIds].sort((a, b) => a - b);
         const lineId = `${product.id}|${normalized.join(',')}`;
         setErrors([]);
+        setScanError('');
         setCart((current) => {
             const existing = current.find((item) => item.lineId === lineId);
             if (existing) {
@@ -276,6 +319,7 @@ export default function Kasir({
                     productId: product.id,
                     name: product.name,
                     price: product.price + extra,
+                    ...wholesaleTerms(product),
                     stock: product.stock,
                     qty: 1,
                     discountValue: 0,
@@ -296,6 +340,28 @@ export default function Kasir({
             return;
         }
         addLine(product, [], null, 0);
+    }
+
+    function submitSearch() {
+        const code = keyword.trim().toLowerCase();
+        if (code === '') return;
+        const scanned =
+            products.find((product) => product.barcode?.toLowerCase() === code) ??
+            products.find((product) => product.sku.toLowerCase() === code);
+        const product = scanned ?? (filtered.length === 1 ? filtered[0] : undefined);
+
+        if (!product) {
+            setScanError(filtered.length === 0 ? `Barang dengan kode "${keyword.trim()}" tidak ditemukan.` : '');
+            if (filtered.length === 0) setKeyword('');
+            return;
+        }
+        if (cartQty(product.id) >= product.stock) {
+            setScanError(`Stok ${product.name} tidak cukup (tersisa ${product.stock}).`);
+        } else {
+            setScanError('');
+            pickProduct(product);
+        }
+        setKeyword('');
     }
 
     function toggleModifier(group: ModifierGroup, option: ModifierOption) {
@@ -533,13 +599,27 @@ export default function Kasir({
         }
     }
 
+    /** The price now, before wholesale, because checkout charges current prices rather than saved ones. */
+    function retailPrice(item: OpenBill['items'][number]): number {
+        const product = products.find((candidate) => candidate.id === item.product_id);
+        if (!product) return item.price;
+        const options = product.modifier_groups.flatMap((group) => group.options);
+        return (
+            product.price +
+            options
+                .filter((option) => item.modifier_ids.includes(option.id))
+                .reduce((sum, option) => sum + option.price, 0)
+        );
+    }
+
     function loadBill(bill: OpenBill) {
         setCart(
             bill.items.map((item) => ({
                 lineId: `bill-${bill.id}-${item.id}`,
                 productId: item.product_id,
                 name: item.name,
-                price: item.price,
+                price: retailPrice(item),
+                ...wholesaleTerms(products.find((product) => product.id === item.product_id)),
                 stock: products.find((product) => product.id === item.product_id)?.stock ?? item.qty,
                 qty: item.qty,
                 discountValue: item.discount,
@@ -587,18 +667,24 @@ export default function Kasir({
                             value={keyword}
                             onChange={(event) => setKeyword(event.target.value)}
                             onKeyDown={(event) => {
-                                if (event.key === 'Enter' && filtered.length === 1) {
+                                if (event.key === 'Enter') {
                                     event.preventDefault();
-                                    pickProduct(filtered[0]);
+                                    submitSearch();
                                 }
                             }}
-                            placeholder="Cari produk, SKU, atau kategori..."
+                            placeholder="Pindai barcode atau cari produk..."
                             className="h-9 w-full rounded-lg border border-slate-200 bg-white pr-10 pl-8 text-xs text-slate-800 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15"
                         />
                         <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 sm:block">
                             /
                         </kbd>
                     </div>
+
+                    {scanError && (
+                        <p role="alert" className="mt-1.5 text-[11px] font-medium text-rose-600">
+                            {scanError}
+                        </p>
+                    )}
 
                     <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
                         <button
@@ -828,6 +914,7 @@ export default function Kasir({
                                             <p className="truncate font-semibold text-cyan-800">{customer.name}</p>
                                             <p className="text-[10px] text-cyan-700">
                                                 {(customer.phone || 'Tanpa no. HP') + ' · ' + customer.points + ' poin'}
+                                                {customer.debt > 0 && ` · kasbon ${rupiah(customer.debt)}`}
                                             </p>
                                         </div>
                                         <button
@@ -919,6 +1006,13 @@ export default function Kasir({
                                                     )}
                                                     <p className="text-[10px] text-slate-400 tabular-nums">
                                                         {rupiah(item.price)}
+                                                        {item.wholesaleMinQty !== null &&
+                                                            cartQty(item.productId) >= item.wholesaleMinQty && (
+                                                                <span className="font-semibold text-emerald-700">
+                                                                    {' '}
+                                                                    harga grosir
+                                                                </span>
+                                                            )}
                                                     </p>
                                                 </div>
                                                 <div className="flex shrink-0 items-center gap-1">
@@ -1268,7 +1362,9 @@ export default function Kasir({
 
                                         {payments.length === 1 && payment.method !== 'cash' && (
                                             <p className="mt-1.5 text-[10px] text-slate-500">
-                                                Non-tunai: uang pas sebesar total.
+                                                {payment.method === 'credit'
+                                                    ? 'Dicatat sebagai utang pelanggan sebesar total.'
+                                                    : 'Non-tunai: uang pas sebesar total.'}
                                             </p>
                                         )}
                                     </div>
@@ -1283,6 +1379,11 @@ export default function Kasir({
                                 </button>
                             </div>
 
+                            {cart.length > 0 && needsCustomer && (
+                                <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-center text-[11px] font-semibold text-amber-800">
+                                    Pilih pelanggan di atas dulu untuk mencatat kasbon.
+                                </div>
+                            )}
                             {cart.length > 0 && nonCashTotal > total && (
                                 <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-center text-[11px] font-semibold text-rose-700">
                                     Pembayaran non-tunai melebihi total belanja.
@@ -1296,10 +1397,10 @@ export default function Kasir({
                             {cart.length > 0 && paidTotal >= total && nonCashTotal <= total && (
                                 <div className="mt-2 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2">
                                     <span className="text-[11px] font-semibold tracking-wide text-emerald-700 uppercase">
-                                        {change > 0 ? 'Kembalian' : 'Uang pas'}
+                                        {change > 0 ? 'Kembalian' : usesCredit ? 'Jadi kasbon' : 'Uang pas'}
                                     </span>
                                     <span className="text-[13px] font-semibold text-emerald-700 tabular-nums">
-                                        {rupiah(change)}
+                                        {rupiah(usesCredit && change === 0 ? creditTotal : change)}
                                     </span>
                                 </div>
                             )}
@@ -1550,10 +1651,43 @@ export default function Kasir({
                                             {receipt.points_earned > 0 && ` · +${receipt.points_earned} poin`}
                                         </span>
                                         <span className="block">Saldo poin: {receipt.customer.points}</span>
+                                        {receipt.customer.debt > 0 && (
+                                            <span className="block font-semibold">
+                                                Sisa kasbon: {rupiah(receipt.customer.debt)}
+                                            </span>
+                                        )}
                                     </div>
                                 )}
                             </div>
                         </div>
+                        <a
+                            href={whatsappUrl(
+                                receipt.customer?.phone ?? null,
+                                receiptMessage({
+                                    storeName,
+                                    receiptNo: receipt.receipt_no,
+                                    date: receipt.date,
+                                    items: receipt.items.map((item) => ({
+                                        name: item.name,
+                                        qty: item.qty,
+                                        total: item.subtotal,
+                                    })),
+                                    discount: receipt.discount,
+                                    tax: receipt.tax,
+                                    total: receipt.total,
+                                    payments: receipt.payments.map((payment) => ({
+                                        label: payment.method_label,
+                                        amount: payment.amount,
+                                    })),
+                                    change: receipt.change,
+                                }),
+                            )}
+                            target="_blank"
+                            rel="noopener"
+                            className="mx-4 mb-2 flex h-9 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                        >
+                            Kirim struk lewat WhatsApp
+                        </a>
                         <div className="flex gap-2 p-4 pt-0">
                             <a
                                 href={receipt.receipt_url}

@@ -12,6 +12,7 @@ use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::actions::debts;
 use crate::actions::returns;
 use crate::actions::sales::{self, Sale, SaleLine};
 use crate::models::{
@@ -106,7 +107,12 @@ pub async fn show(Authenticated(user): Authenticated<User>, transaction: Transac
 
     let mut transaction = transaction;
     transaction
-        .load((Transaction::user, Transaction::items, Transaction::payments))
+        .load((
+            Transaction::user,
+            Transaction::items,
+            Transaction::payments,
+            Transaction::customer,
+        ))
         .await?;
 
     let returns: Vec<TransactionReturn> = TransactionReturn::query()
@@ -186,6 +192,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, transaction: Transac
                 "discount_share": transaction_return.discount_share,
                 "tax_share": transaction_return.tax_share,
                 "refund_total": transaction_return.refund_total,
+                "debt_reduction": transaction_return.debt_reduction,
                 "cost_total": transaction_return.cost_total,
                 "items": transaction_return.items.iter().map(|item| json!({
                     "transaction_item_id": item.transaction_item_id,
@@ -244,6 +251,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, transaction: Transac
                 "order_label": transaction.order_label(),
                 "table_number": transaction.table_number,
                 "customer_name": transaction.customer_name,
+                "customer_phone": transaction.customer.as_ref().and_then(|customer| customer.phone.clone()),
                 "order_note": transaction.order_note,
                 "points_earned": transaction.points_earned,
                 "points_redeemed": transaction.points_redeemed,
@@ -289,6 +297,7 @@ pub async fn void(
     enum Outcome {
         Voided,
         HasReturns,
+        DebtPaid,
         Done,
     }
 
@@ -312,6 +321,10 @@ pub async fn void(
             .await?
         {
             return Ok(Outcome::HasReturns);
+        }
+
+        if !debts::cancel(&locked).await? {
+            return Ok(Outcome::DebtPaid);
         }
 
         let items: Vec<TransactionItem> = TransactionItem::query()
@@ -390,6 +403,12 @@ pub async fn void(
             inertia::flash(
                 "error",
                 "Transaksi yang sudah punya retur tidak dapat dibatalkan. Retur sisa barangnya saja.",
+            )?;
+        }
+        Outcome::DebtPaid => {
+            inertia::flash(
+                "error",
+                "Kasbon transaksi ini sudah dibayar, jadi tidak bisa dibatalkan. Pakai retur agar uangnya tercatat.",
             )?;
         }
         Outcome::Done => {
@@ -478,7 +497,7 @@ pub struct ExchangeForm {
     pub items: HashMap<u64, i64>,
     #[validate(required, min_items(1))]
     pub replacement: Vec<ExchangeLineForm>,
-    #[validate(required)]
+    #[validate(required, one_of([PaymentMethod::Cash, PaymentMethod::Qris, PaymentMethod::Transfer, PaymentMethod::Card]))]
     pub payment_method: Option<PaymentMethod>,
     #[validate(min_value(0))]
     pub cash: Option<i64>,

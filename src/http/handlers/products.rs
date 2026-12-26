@@ -28,8 +28,14 @@ pub struct ProductForm {
     pub category: Option<String>,
     #[validate(max_length(255))]
     pub image: Option<String>,
+    #[validate(max_length(64))]
+    pub barcode: Option<String>,
     #[validate(required, min_value(0))]
     pub price: i64,
+    #[validate(min_value(2), max_value(999), required_with(wholesale_price))]
+    pub wholesale_min_qty: Option<i64>,
+    #[validate(min_value(0), lt(price), required_with(wholesale_min_qty))]
+    pub wholesale_price: Option<i64>,
     #[fill(skip)]
     #[validate(min_value(0))]
     pub cost: Option<i64>,
@@ -56,13 +62,27 @@ impl ProductForm {
             None => Rule::unique(Product::sku),
         };
 
+        let barcode = match &product {
+            Some(product) => Rule::unique(Product::barcode).ignore(product.id),
+            None => Rule::unique(Product::barcode),
+        };
+        let printable = Rule::regex(r"^[\x21-\x7E]+$")
+            .map_err(|error| laravel::Error::msg(error.to_string()))?
+            .message("Barcode hanya boleh berisi huruf, angka, dan simbol tanpa spasi.");
+
         let category = Rule::exists(Category::name)
             .filter(category_options(
                 product.as_ref().and_then(|product| product.category.as_deref()),
             ))
             .message("Pilih kategori dari daftar master kategori yang aktif.");
 
-        Ok(rules.field("sku", [sku]).field("category", [category]))
+        Ok(rules
+            .field("sku", [sku])
+            .field(
+                "barcode",
+                (barcode.message("Barcode ini sudah dipakai produk lain."), printable),
+            )
+            .field("category", [category]))
     }
 }
 
@@ -78,7 +98,7 @@ pub async fn index(Query(filters): Query<ProductFilters>) -> laravel::Result<Pag
     let search = filters
         .q
         .as_deref()
-        .map(|term| Product::name.contains(term) | Product::sku.contains(term));
+        .map(|term| Product::name.contains(term) | Product::sku.contains(term) | Product::barcode.contains(term));
 
     let products = Product::query()
         .with_exists(Product::transaction_items)
@@ -109,6 +129,36 @@ pub async fn index(Query(filters): Query<ProductFilters>) -> laravel::Result<Pag
     Ok(inertia::render(
         "Products/Index",
         props! { products, summary, categories, filters },
+    ))
+}
+
+#[laravel::query]
+pub struct LabelFilters {
+    pub product: Option<u64>,
+}
+
+/// Barcode label sheet; products without a barcode are labelled with their SKU.
+pub async fn labels(Query(filters): Query<LabelFilters>) -> laravel::Result<Page> {
+    let products: Vec<serde_json::Value> = Product::query()
+        .filter(Product::active())
+        .order_by(Product::name)
+        .get()
+        .await?
+        .iter()
+        .map(|product| {
+            json!({
+                "id": product.id,
+                "name": product.name,
+                "code": product.barcode.as_ref().unwrap_or(&product.sku),
+                "price": product.price,
+                "stock": product.stock,
+            })
+        })
+        .collect();
+
+    Ok(inertia::render(
+        "Products/Labels",
+        props! { products, selected => filters.product },
     ))
 }
 

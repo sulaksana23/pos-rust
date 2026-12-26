@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use laravel::model::{create, update};
 use laravel::validation::invalid;
 
+use crate::actions::debts;
 use crate::models::{Product, Transaction, TransactionItem, TransactionReturn, TransactionReturnItem};
 
 struct ReturnLine {
@@ -155,6 +156,8 @@ pub async fn record(
         (discount_share, tax_share, refund_total)
     };
 
+    let debt_reduction = debts::reduce_for_return(locked, refund_total).await?;
+
     let transaction_return = create!(TransactionReturn {
         transaction_id: locked.id,
         user_id,
@@ -163,6 +166,7 @@ pub async fn record(
         discount_share,
         tax_share,
         refund_total,
+        debt_reduction,
         cost_total: cost_return,
     })
     .await?;

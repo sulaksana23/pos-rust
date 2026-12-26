@@ -33,6 +33,7 @@ const navigation: NavItem[] = [
         icon: 'user',
         active: (path) => path.startsWith('/customers'),
     },
+    { href: '/debts', label: 'Kasbon', icon: 'wallet', active: (path) => path.startsWith('/debts') },
     {
         href: '/categories',
         label: 'Kategori',
@@ -148,8 +149,8 @@ export default function AppLayout({
     const items = navigation.filter((item) => !item.admin || user?.is_admin);
 
     return (
-        <div className="flex h-screen overflow-hidden bg-slate-50 text-[13px] text-slate-900">
-            <aside className="hidden w-52 shrink-0 flex-col border-r border-slate-800 bg-slate-900 md:flex">
+        <div className="flex h-screen overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white text-[13px] text-slate-900">
+            <aside className="hidden w-52 shrink-0 flex-col border-r border-slate-800 bg-slate-900 md:flex print:hidden">
                 <Link href="/kasir" className="flex h-12 items-center gap-2.5 border-b border-white/5 px-3.5">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-400 text-slate-900">
                         <Icon name="cart" className="h-3.5 w-3.5" />
@@ -221,7 +222,7 @@ export default function AppLayout({
             </aside>
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-3 backdrop-blur-lg md:px-5">
+                <header className="print:hidden sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-3 backdrop-blur-lg md:px-5">
                     <div className="flex min-w-0 items-center gap-2">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-500 text-slate-900 md:hidden">
                             <Icon name="cart" className="h-3.5 w-3.5" />
@@ -237,7 +238,7 @@ export default function AppLayout({
                 </header>
 
                 <main
-                    className={`flex-1 overflow-y-auto p-3 pb-20 md:p-5 md:pb-5 ${padded ? '' : 'flex min-h-0 flex-col'}`}
+                    className={`flex-1 overflow-y-auto print:overflow-visible print:p-0 p-3 pb-20 md:p-5 md:pb-5 ${padded ? '' : 'flex min-h-0 flex-col'}`}
                 >
                     <div className={`mx-auto w-full max-w-[1500px] ${padded ? '' : 'flex min-h-0 flex-1 flex-col'}`}>
                         <Flash />
@@ -246,7 +247,7 @@ export default function AppLayout({
                 </main>
             </div>
 
-            <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center overflow-x-auto border-t border-slate-200 bg-white/95 py-1 backdrop-blur md:hidden">
+            <nav className="print:hidden fixed inset-x-0 bottom-0 z-30 flex items-center overflow-x-auto border-t border-slate-200 bg-white/95 py-1 backdrop-blur md:hidden">
                 {items.map((item) => {
                     const active = item.active(path);
 

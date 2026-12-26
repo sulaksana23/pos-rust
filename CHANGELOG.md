@@ -2,6 +2,24 @@
 
 Nomor versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## 0.3.0 - 2026-12-26
+
+### Baru
+
+- Barcode produk: pindai langsung di layar Kasir, dan cetak label dari halaman Produk.
+- Kasbon pelanggan: metode bayar Kasbon, cicilan, daftar utang, dan pengingat WhatsApp.
+- Harga grosir per produk, berlaku otomatis mulai jumlah tertentu.
+- Struk bisa dikirim lewat WhatsApp dari layar Kasir dan detail transaksi.
+
+### Diperbaiki
+
+- Tutup kasir kini menghitung retur tunai dari penjualan hari sebelumnya dan pembayaran tunai ke supplier.
+- Laporan metode bayar kini mengurangi tunai dengan retur tunai.
+
+### Saat memperbarui
+
+- Buat backup dulu, lalu jalankan `laravel migrate`.
+
 ## 0.2.0 - 2026-12-26
 
 ### Baru

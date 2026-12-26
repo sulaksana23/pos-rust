@@ -10,6 +10,8 @@ import type { SharedProps } from '../../types';
 type Summary = {
     cash_in: number;
     non_cash_in: number;
+    credit_sales: number;
+    debt_paid: number;
     cash_refund: number;
     non_cash_refund: number;
     expenses: number;
@@ -156,6 +158,13 @@ export default function CashFlow({
                     </div>
                 </div>
             </form>
+
+            {(summary.credit_sales > 0 || summary.debt_paid > 0) && (
+                <p className="mt-2.5 text-xs text-slate-500">
+                    Kasbon baru {rupiah(summary.credit_sales)} belum dihitung sebagai kas masuk. Kasbon yang dibayar{' '}
+                    {rupiah(summary.debt_paid)} sudah termasuk.
+                </p>
+            )}
 
             <div className="mt-2.5 grid grid-cols-2 gap-2.5 xl:grid-cols-5">
                 <div className="rounded-xl border border-slate-200 bg-white p-3.5">

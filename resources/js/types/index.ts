@@ -10,6 +10,7 @@ export type SharedProps = {
     version: string;
     /** Today in the shop's time zone, as YYYY-MM-DD. */
     today: string;
+    storeName: string;
     name: string;
     auth: { user: AuthUser | null };
     status: string | null;

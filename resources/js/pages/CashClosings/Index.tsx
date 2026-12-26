@@ -9,6 +9,8 @@ import type { Paginator } from '../../types';
 type CashSummary = {
     cash_sales: number;
     non_cash_sales: number;
+    credit_sales: number;
+    cash_debt_payments: number;
     cash_refunds: number;
     cash_expenses: number;
     transaction_count: number;
@@ -20,6 +22,7 @@ type ClosingRow = {
     cashier: string;
     opening_cash: number;
     cash_sales: number;
+    cash_debt_payments: number;
     cash_refunds: number;
     cash_expenses: number;
     expected_cash: number;
@@ -63,7 +66,8 @@ export default function Index({
 
     const opening = Number(form.data.opening_cash || 0);
     const counted = Number(form.data.counted_cash || 0);
-    const expected = opening + summary.cash_sales - summary.cash_refunds - summary.cash_expenses;
+    const expected =
+        opening + summary.cash_sales + summary.cash_debt_payments - summary.cash_refunds - summary.cash_expenses;
     const difference = counted - expected;
 
     function submit(event: React.FormEvent) {
@@ -149,7 +153,7 @@ export default function Index({
                         {rupiah(summary.non_cash_sales)}
                     </p>
                     <p className="mt-1 text-[11px] font-medium text-slate-400">
-                        QRIS / transfer / kartu (tidak di laci)
+                        QRIS / transfer / kartu. Kasbon baru: {rupiah(summary.credit_sales)}
                     </p>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white p-3">
@@ -199,6 +203,12 @@ export default function Index({
                                 <dt className="text-slate-500">Penjualan tunai</dt>
                                 <dd className="font-medium text-slate-800 tabular-nums">
                                     {rupiah(closing.cash_sales)}
+                                </dd>
+                            </div>
+                            <div className="flex justify-between">
+                                <dt className="text-slate-500">Kasbon dibayar tunai</dt>
+                                <dd className="font-medium text-slate-800 tabular-nums">
+                                    {rupiah(closing.cash_debt_payments)}
                                 </dd>
                             </div>
                             <div className="flex justify-between">
@@ -257,15 +267,21 @@ export default function Index({
                             {formatDate(date)}
                         </h2>
                         <p className="mt-1 text-xs text-slate-500">
-                            Kas seharusnya = kas awal + penjualan tunai - retur tunai - beban tunai - pembayaran
-                            supplier tunai. Transaksi dan beban non-tunai tidak dihitung karena uangnya tidak
-                            masuk/keluar dari laci kas.
+                            Kas seharusnya = kas awal + penjualan tunai + kasbon dibayar tunai - retur tunai - beban
+                            tunai - pembayaran supplier tunai. Transaksi dan beban non-tunai tidak dihitung karena
+                            uangnya tidak masuk/keluar dari laci kas.
                         </p>
                         <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
                             <div className="flex justify-between py-0.5">
                                 <span className="text-slate-500">Penjualan tunai</span>
                                 <span className="font-medium text-slate-800 tabular-nums">
                                     {rupiah(summary.cash_sales)}
+                                </span>
+                            </div>
+                            <div className="flex justify-between py-0.5">
+                                <span className="text-slate-500">Kasbon dibayar tunai</span>
+                                <span className="font-medium text-slate-800 tabular-nums">
+                                    {rupiah(summary.cash_debt_payments)}
                                 </span>
                             </div>
                             <div className="flex justify-between py-0.5">
@@ -283,7 +299,7 @@ export default function Index({
                             <div className="mt-1 flex justify-between border-t border-dashed border-slate-200 pt-1.5">
                                 <span className="font-semibold text-slate-700">Bersih tunai</span>
                                 <span className="font-semibold text-slate-900 tabular-nums">
-                                    {rupiah(summary.cash_sales - summary.cash_refunds - summary.cash_expenses)}
+                                    {rupiah(expected - opening)}
                                 </span>
                             </div>
                         </div>

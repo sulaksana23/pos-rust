@@ -16,10 +16,13 @@ pub enum PaymentMethod {
     Qris,
     Transfer,
     Card,
+    /// Store credit (kasbon) the customer pays later.
+    Credit,
     Mixed,
 }
 
 impl PaymentMethod {
+    /// Methods that bring in money right away.
     pub const CHOICES: [PaymentMethod; 4] = [
         PaymentMethod::Cash,
         PaymentMethod::Qris,
@@ -33,6 +36,7 @@ impl PaymentMethod {
             PaymentMethod::Qris => "QRIS",
             PaymentMethod::Transfer => "Transfer",
             PaymentMethod::Card => "Kartu",
+            PaymentMethod::Credit => "Kasbon",
             PaymentMethod::Mixed => "Gabungan",
         }
     }
@@ -54,6 +58,7 @@ pub enum OrderType {
 }
 
 impl OrderType {
+    /// Methods that bring in money right away.
     pub const CHOICES: [OrderType; 3] = [OrderType::DineIn, OrderType::Takeaway, OrderType::Delivery];
 
     pub fn label(self) -> &'static str {

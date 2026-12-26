@@ -423,3 +423,67 @@ async fn a_product_stores_and_clears_its_image_path(app: Application) -> laravel
 
     Ok(())
 }
+
+#[laravel::test]
+async fn barcodes_are_unique_and_wholesale_terms_come_in_pairs(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let form = |sku: &str, extra: Value| {
+        let mut form = json!({ "sku": sku, "name": "Sabun", "price": 5_000, "stock": 10, "is_active": true });
+        form.as_object_mut()
+            .expect("object")
+            .extend(extra.as_object().expect("object").clone());
+
+        form
+    };
+
+    app.post("/products")
+        .acting_as(&admin)
+        .json(form(
+            "SBN-1",
+            json!({ "barcode": "8991234567890", "wholesale_min_qty": 12, "wholesale_price": 4_500 }),
+        ))
+        .await
+        .assert_redirect_to("/products");
+
+    for (extra, field) in [
+        (json!({ "barcode": "8991234567890" }), "barcode"),
+        (json!({ "barcode": "ada spasi" }), "barcode"),
+        (json!({ "wholesale_min_qty": 12 }), "wholesale_price"),
+        (json!({ "wholesale_price": 4_500 }), "wholesale_min_qty"),
+        (
+            json!({ "wholesale_min_qty": 12, "wholesale_price": 5_000 }),
+            "wholesale_price",
+        ),
+    ] {
+        app.post("/products")
+            .acting_as(&admin)
+            .json(form("SBN-2", extra))
+            .await
+            .assert_invalid(&[field]);
+    }
+
+    app.post("/products")
+        .acting_as(&admin)
+        .json(form("SBN-2", json!({ "barcode": null })))
+        .await
+        .assert_redirect_to("/products");
+
+    app.get("/products?q=899123")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .satisfies("products.data", |rows: Vec<Value>| rows.len() == 1);
+
+    app.get("/products/labels")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .component("Products/Labels")
+        .satisfies("products", |rows: Vec<Value>| {
+            rows.iter()
+                .map(|row| row["code"].as_str().unwrap_or_default())
+                .eq(["8991234567890", "SBN-2"])
+        });
+
+    Ok(())
+}

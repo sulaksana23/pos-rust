@@ -88,12 +88,19 @@ pub async fn save(draft: &OpenBillDraft, user: &User) -> laravel::Result<OpenBil
     let mut prepared: Vec<PreparedLine> = Vec::with_capacity(draft.items.len());
 
     for line in &draft.items {
+        let ordered_qty: i64 = draft
+            .items
+            .iter()
+            .filter(|other| other.product_id == line.product_id)
+            .map(|other| other.qty)
+            .sum();
+
         let Some(product) = products.get(&line.product_id) else {
             invalid!(items => "Produk tidak ditemukan.");
         };
 
         let resolved = modifiers::resolve(product, &line.modifier_ids, true).await?;
-        let unit_price = product.price + resolved.extra;
+        let unit_price = product.price_for(ordered_qty) + resolved.extra;
         let note = line
             .note
             .clone()

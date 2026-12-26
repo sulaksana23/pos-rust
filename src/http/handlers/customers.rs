@@ -6,8 +6,9 @@ use laravel::validation::ValidRequest;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::models::{Customer, Transaction, TransactionStatus};
+use crate::models::{Customer, DebtPayment, Transaction, TransactionStatus};
 use crate::support::clock::StoreClock;
+use crate::support::money;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -41,6 +42,7 @@ pub struct CustomerPayload {
     pub name: String,
     pub phone: Option<String>,
     pub points: i64,
+    pub debt: i64,
 }
 
 impl CustomerPayload {
@@ -50,6 +52,7 @@ impl CustomerPayload {
             name: customer.name.clone(),
             phone: customer.phone.clone(),
             points: customer.points,
+            debt: customer.debt,
         }
     }
 }
@@ -61,6 +64,7 @@ struct CustomerRow {
     phone: Option<String>,
     email: Option<String>,
     points: i64,
+    debt: i64,
     transactions_count: u64,
     spent_total: i64,
 }
@@ -96,6 +100,7 @@ pub async fn index(Query(filters): Query<CustomerFilters>) -> laravel::Result<Pa
             phone: customer.phone.clone(),
             email: customer.email.clone(),
             points: customer.points,
+            debt: customer.debt,
             transactions_count: completed().count().await?,
             spent_total: completed().sum(Transaction::total).await?.unwrap_or(0),
         });
@@ -177,6 +182,27 @@ pub async fn show(customer: Customer) -> laravel::Result<Page> {
         "points_redeemed": completed().sum(Transaction::points_redeemed).await?.unwrap_or(0),
     });
 
+    let debt_payments: Vec<serde_json::Value> = DebtPayment::query()
+        .filter(DebtPayment::customer_id.eq(customer.id))
+        .with(DebtPayment::user)
+        .order_by(DebtPayment::id.desc())
+        .limit(20)
+        .get()
+        .await?
+        .iter()
+        .map(|payment| {
+            json!({
+                "id": payment.id,
+                "created_at": clock.stamp(payment.created_at),
+                "method_label": payment.method.label(),
+                "amount": payment.amount,
+                "debt_after": payment.debt_after,
+                "cashier": payment.user.name,
+                "note": payment.note,
+            })
+        })
+        .collect();
+
     let transactions = Transaction::query()
         .filter(Transaction::customer_id.eq(customer.id))
         .with(Transaction::user)
@@ -193,13 +219,14 @@ pub async fn show(customer: Customer) -> laravel::Result<Page> {
                 "cashier": transaction.user.name,
                 "total": transaction.total,
                 "status": transaction.status,
+                "payment_method": transaction.payment_method,
                 "order_label": transaction.order_label(),
             })
         });
 
     Ok(inertia::render(
         "Customers/Show",
-        props! { customer, stats, transactions },
+        props! { customer, stats, transactions, debtPayments => debt_payments },
     ))
 }
 
@@ -226,6 +253,19 @@ pub async fn update(customer: Customer, Valid(form): Valid<CustomerForm>) -> lar
 }
 
 pub async fn destroy(customer: Customer) -> laravel::Result<Redirect> {
+    if customer.debt > 0 {
+        inertia::flash(
+            "error",
+            format!(
+                "{} masih punya kasbon {}. Lunasi dulu sebelum dihapus.",
+                customer.name,
+                money::rupiah(customer.debt)
+            ),
+        )?;
+
+        return Ok(redirect!(show, &customer));
+    }
+
     let name = customer.name.clone();
     customer.delete().await?;
 

@@ -28,7 +28,7 @@ pub struct NewSale {
     pub discount: Option<i64>,
     #[validate(min_value(0), max_value(100))]
     pub tax_rate: Option<Decimal>,
-    #[validate(one_of([PaymentMethod::Cash, PaymentMethod::Qris, PaymentMethod::Transfer, PaymentMethod::Card]))]
+    #[validate(one_of([PaymentMethod::Cash, PaymentMethod::Qris, PaymentMethod::Transfer, PaymentMethod::Card, PaymentMethod::Credit]))]
     pub payment_method: Option<PaymentMethod>,
     pub order_type: Option<OrderType>,
     #[validate(max_length(20))]
@@ -63,7 +63,7 @@ pub struct NewSaleItem {
 
 #[laravel::input]
 pub struct NewSalePayment {
-    #[validate(required, one_of([PaymentMethod::Cash, PaymentMethod::Qris, PaymentMethod::Transfer, PaymentMethod::Card]))]
+    #[validate(required, one_of([PaymentMethod::Cash, PaymentMethod::Qris, PaymentMethod::Transfer, PaymentMethod::Card, PaymentMethod::Credit]))]
     pub method: PaymentMethod,
     #[validate(required, min_value(1), max_value(1_000_000_000))]
     pub amount: i64,
@@ -114,7 +114,10 @@ struct KasirProduct {
     name: String,
     category: Option<String>,
     image: Option<String>,
+    barcode: Option<String>,
     price: i64,
+    wholesale_min_qty: Option<i64>,
+    wholesale_price: Option<i64>,
     stock: i64,
     modifier_groups: Vec<ModifierGroupPayload>,
 }
@@ -165,7 +168,10 @@ pub async fn index(Query(filters): Query<KasirFilters>) -> laravel::Result<Page>
             name: product.name,
             category: product.category,
             image: product.image,
+            barcode: product.barcode,
             price: product.price,
+            wholesale_min_qty: product.wholesale_min_qty,
+            wholesale_price: product.wholesale_price,
             stock: product.stock,
             modifier_groups,
         });
@@ -348,6 +354,7 @@ struct CustomerPayload {
     name: String,
     phone: Option<String>,
     points: i64,
+    debt: i64,
 }
 
 #[derive(Serialize)]
@@ -409,6 +416,7 @@ impl SaleReceipt {
                 name: customer.name.clone(),
                 phone: customer.phone.clone(),
                 points: customer.points,
+                debt: customer.debt,
             }),
             points_earned: transaction.points_earned,
             points_redeemed: transaction.points_redeemed,

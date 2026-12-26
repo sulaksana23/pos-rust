@@ -3,9 +3,9 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::{
-    activity_logs, backups, cash_closings, categories, customers, dashboard, expenses, home, kasir, kitchen, login,
-    logout, modifier_groups, open_bills, products, purchases, register, reports, reservations, self_order, settings,
-    stock_adjustments, suppliers, tables, transactions, users, vouchers,
+    activity_logs, backups, cash_closings, categories, customers, dashboard, debts, expenses, home, kasir, kitchen,
+    login, logout, modifier_groups, open_bills, products, purchases, register, reports, reservations, self_order,
+    settings, stock_adjustments, suppliers, tables, transactions, users, vouchers,
 };
 use crate::http::middleware::{ensure_active, ensure_admin, throttle_self_order};
 
@@ -47,6 +47,8 @@ pub fn routes(route: &mut Router) {
         route.get("/customers", customers::index);
         route.post("/customers", customers::store);
         route.get("/customers/{customer}", customers::show);
+        route.get("/debts", debts::index);
+        route.post("/customers/{customer}/debt-payments", debts::store);
 
         route.get("/reservations", reservations::index);
         route.post("/reservations", reservations::store);
@@ -70,6 +72,7 @@ pub fn routes(route: &mut Router) {
 
         route.middleware(ensure_admin).group(|route| {
             resource!(categories::{index, store, update, destroy});
+            route.get("/products/labels", products::labels);
             resource!(products::{create, store, edit, update, destroy});
             resource!(customers::{edit, update, destroy});
             resource!(vouchers::{index, store, edit, update, destroy});

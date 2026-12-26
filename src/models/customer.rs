@@ -12,6 +12,9 @@ pub struct Customer {
     pub note: Option<String>,
     #[default]
     pub points: i64,
+    /// Unpaid store credit (kasbon) in rupiah.
+    #[default]
+    pub debt: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

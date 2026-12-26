@@ -149,6 +149,7 @@ struct ItemRow {
 /// Records the sale; callers run it inside a database transaction.
 async fn record(sale: &Sale, cashier: &User) -> laravel::Result<Transaction> {
     let products = lock_products(&sale.lines).await?;
+    let requested = requested_quantities(&sale.lines);
 
     let mut subtotal = 0;
     let mut item_discount = 0;
@@ -157,7 +158,7 @@ async fn record(sale: &Sale, cashier: &User) -> laravel::Result<Transaction> {
     for line in &sale.lines {
         let product = &products[&line.product_id];
         let resolved = modifiers::resolve(product, &line.modifier_ids, line.enforce_required_modifiers).await?;
-        let unit_price = product.price + resolved.extra;
+        let unit_price = product.price_for(requested[&product.id]) + resolved.extra;
         let line_subtotal = unit_price * line.qty;
 
         if line.discount > line_subtotal {
@@ -261,6 +262,17 @@ async fn record(sale: &Sale, cashier: &User) -> laravel::Result<Transaction> {
     let tax = tax_for(subtotal - discount, &sale.tax_rate);
     let total = subtotal - discount + tax;
     let settlement = settle(sale, total)?;
+    let credit: i64 = settlement
+        .payments
+        .iter()
+        .filter(|payment| payment.method == PaymentMethod::Credit)
+        .map(|payment| payment.amount)
+        .sum();
+
+    if credit > 0 && customer.is_none() {
+        invalid!(customer_id => "Pilih pelanggan dulu untuk mencatat kasbon.");
+    }
+
     let points_earned = points_earned(customer.as_ref(), total - tax).await?;
 
     let mut transaction = create!(Transaction {
@@ -293,10 +305,11 @@ async fn record(sale: &Sale, cashier: &User) -> laravel::Result<Transaction> {
     transaction.voucher_id = voucher.as_ref().map(|voucher| voucher.id);
 
     if let Some(customer) = customer
-        && (points_earned > 0 || points_redeemed > 0)
+        && (points_earned > 0 || points_redeemed > 0 || credit > 0)
     {
         update!(Customer::query().filter(Customer::id.eq(customer.id)) {
             points: customer.points - points_redeemed + points_earned,
+            debt: customer.debt + credit,
         })
         .await?;
     }
@@ -346,15 +359,21 @@ async fn record(sale: &Sale, cashier: &User) -> laravel::Result<Transaction> {
         .await
 }
 
-/// Locks the sale's product rows so concurrent sales can't oversell, and checks each product
-/// can cover the total quantity the sale asks for.
-async fn lock_products(lines: &[SaleLine]) -> laravel::Result<HashMap<u64, Product>> {
+/// Units per product across every line, so different options still add up to a wholesale price.
+fn requested_quantities(lines: &[SaleLine]) -> BTreeMap<u64, i64> {
     let mut requested: BTreeMap<u64, i64> = BTreeMap::new();
 
     for line in lines {
         *requested.entry(line.product_id).or_default() += line.qty;
     }
 
+    requested
+}
+
+/// Locks the sale's product rows so concurrent sales can't oversell, and checks each product
+/// can cover the total quantity the sale asks for.
+async fn lock_products(lines: &[SaleLine]) -> laravel::Result<HashMap<u64, Product>> {
+    let requested = requested_quantities(lines);
     let ids: Vec<u64> = requested.keys().copied().collect();
 
     let products: HashMap<u64, Product> = Product::query()

@@ -16,6 +16,8 @@ type ProductRow = {
     cost: number;
     stock: number;
     stock_alert: number;
+    wholesale_min_qty: number | null;
+    wholesale_price: number | null;
     is_active: boolean;
     is_low_stock: boolean;
     has_transactions: boolean;
@@ -76,7 +78,7 @@ export default function Index({
                                 type="text"
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
-                                placeholder="Cari nama atau SKU..."
+                                placeholder="Cari nama, SKU, atau barcode..."
                                 className="h-9 w-full rounded-lg border border-slate-200 bg-white pr-3 pl-8 text-xs text-slate-800 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15"
                             />
                         </div>
@@ -122,13 +124,22 @@ export default function Index({
                 </div>
 
                 {user?.is_admin && (
-                    <Link
-                        href="/products/create"
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-cyan-600 px-3 text-xs font-semibold text-white transition hover:bg-cyan-700"
-                    >
-                        <Icon name="plus" className="h-3.5 w-3.5" />
-                        Tambah Produk
-                    </Link>
+                    <div className="flex gap-2">
+                        <Link
+                            href="/products/labels"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-cyan-300 hover:text-cyan-700"
+                        >
+                            <Icon name="printer" className="h-3.5 w-3.5" />
+                            Label Barcode
+                        </Link>
+                        <Link
+                            href="/products/create"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-cyan-600 px-3 text-xs font-semibold text-white transition hover:bg-cyan-700"
+                        >
+                            <Icon name="plus" className="h-3.5 w-3.5" />
+                            Tambah Produk
+                        </Link>
+                    </div>
                 )}
             </div>
 
@@ -161,8 +172,13 @@ export default function Index({
                                         </div>
                                     </td>
                                     <td className="px-3 py-2 text-slate-500">{product.category ?? '—'}</td>
-                                    <td className="px-3 py-2 text-right font-semibold text-slate-800 tabular-nums">
+                                    <td className="px-3 py-2 text-right font-semibold whitespace-nowrap text-slate-800 tabular-nums">
                                         {rupiah(product.price)}
+                                        {product.wholesale_min_qty !== null && product.wholesale_price !== null && (
+                                            <span className="block text-[10px] font-medium text-emerald-700">
+                                                Grosir {product.wholesale_min_qty}+: {rupiah(product.wholesale_price)}
+                                            </span>
+                                        )}
                                     </td>
                                     <td className="px-3 py-2 text-center tabular-nums">
                                         {product.is_active && product.stock <= 0 ? (

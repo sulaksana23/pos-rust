@@ -3,7 +3,7 @@
 English | [Bahasa Indonesia](README.id.md)
 
 [![CI](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.2.0-0891b2)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.3.0-0891b2)](CHANGELOG.md)
 
 A point of sale for cafes and restaurants: cashier, table QR ordering, kitchen board, stock, purchasing and reports. Built with Laravel for Rust, React and PostgreSQL. The interface is in Indonesian.
 
@@ -22,6 +22,18 @@ The PHP version is on the [`php-laravel` branch of pos](https://github.com/sulak
 Dine-in, takeaway and delivery, with options, notes, discounts, vouchers, member points and tax. Take cash, QRIS, transfer, card or a mix. Unpaid orders can be saved, moved to another table, merged or split.
 
 ![Receipt after payment](docs/images/struk.png)
+
+### Barcodes and wholesale prices
+
+Scan a product with a USB or Bluetooth scanner to add it to the basket. Print barcode labels from the Products page. A wholesale price applies by itself once the basket reaches its quantity.
+
+![Barcode label sheet](docs/images/label.png)
+
+### Store credit (kasbon)
+
+Put all or part of a sale on a customer's tab, record payments, and send a reminder or a receipt over WhatsApp. Only money that was actually paid counts in cash flow and cash closing.
+
+![Customers with unpaid store credit](docs/images/kasbon.png)
 
 ### Table QR ordering
 
@@ -107,6 +119,7 @@ Also included: stock adjustments with CSV import and export, ESC/POS thermal pri
 | Area | Administrator | Cashier |
 | --- | --- | --- |
 | Dashboard, cashier, open bills, reservations, kitchen | Yes | Yes |
+| Customers and store credit payments | Yes | Yes |
 | Sales history | All | Their own |
 | Voids, returns and exchanges | Yes | No |
 | Products, stock, suppliers and purchases | Yes | No |
@@ -179,7 +192,7 @@ Sign in with `admin@pos.test` and the password `password`.
 | --- | --- |
 | `cargo run -- reverb:start` | Run live updates for the kitchen board |
 | `cargo run -- schedule:work` | Run the scheduled daily backup |
-| `cargo test` | Run the 172 tests; needs PostgreSQL |
+| `cargo test` | Run the 181 tests; needs PostgreSQL |
 | `cargo clippy --all-targets` | Check the Rust code |
 | `npm run check` | Check frontend formatting and types |
 | `npm run build` | Build the frontend for production |
@@ -207,6 +220,7 @@ Sign in with `admin@pos.test` and the password `password`.
 ## Current limits
 
 - **Time zone.** Each installation uses one time zone: WIB, WITA or WIT, chosen under Pengaturan (Settings). WITA is the default; `POS_TIMEZONE` changes it.
+- **WhatsApp** opens with the message filled in; staff press send themselves.
 - **QRIS, transfer and card** payments are recorded by the cashier. No payment provider is connected yet.
 
 ## Licence

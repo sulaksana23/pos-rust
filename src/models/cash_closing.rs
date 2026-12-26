@@ -14,6 +14,8 @@ pub struct CashClosing {
     #[default]
     pub cash_sales: i64,
     #[default]
+    pub cash_debt_payments: i64,
+    #[default]
     pub cash_refunds: i64,
     #[default]
     pub cash_expenses: i64,

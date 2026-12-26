@@ -26,6 +26,7 @@ pub struct ExpenseForm {
     pub description: String,
     #[validate(required, min_value(1), max_value(1_000_000_000))]
     pub amount: i64,
+    #[validate(one_of([PaymentMethod::Cash, PaymentMethod::Qris, PaymentMethod::Transfer, PaymentMethod::Card]))]
     pub payment_method: Option<PaymentMethod>,
     #[validate(max_length(255))]
     pub note: Option<String>,

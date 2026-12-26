@@ -11,8 +11,11 @@ pub struct Product {
     pub name: String,
     pub category: Option<String>,
     pub image: Option<String>,
+    pub barcode: Option<String>,
     #[default]
     pub price: i64,
+    pub wholesale_min_qty: Option<i64>,
+    pub wholesale_price: Option<i64>,
     #[default]
     pub cost: i64,
     #[default]
@@ -35,6 +38,14 @@ pub struct Product {
 impl Product {
     pub fn active() -> Condition {
         Product::is_active.eq(true)
+    }
+
+    /// The unit price before options when this many are bought at once.
+    pub fn price_for(&self, qty: i64) -> i64 {
+        match (self.wholesale_min_qty, self.wholesale_price) {
+            (Some(min_qty), Some(price)) if qty >= min_qty => price,
+            _ => self.price,
+        }
     }
 
     pub fn is_low_stock(&self) -> bool {

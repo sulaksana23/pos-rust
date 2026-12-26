@@ -4,6 +4,7 @@ pub mod cash_closings;
 pub mod categories;
 pub mod customers;
 pub mod dashboard;
+pub mod debts;
 pub mod expenses;
 pub mod home;
 pub mod kasir;

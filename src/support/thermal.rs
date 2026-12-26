@@ -377,10 +377,10 @@ pub async fn print_receipt(transaction_id: u64) -> Result<(), String> {
             printer.row("Kembalian", &money::rupiah(transaction.change));
         }
     } else {
-        let label = if transaction.payment_method == PaymentMethod::Cash {
-            "Tunai"
-        } else {
-            "Dibayar"
+        let label = match transaction.payment_method {
+            PaymentMethod::Cash => "Tunai",
+            PaymentMethod::Credit => "Kasbon",
+            _ => "Dibayar",
         };
         printer.row(label, &money::rupiah(transaction.cash));
 
@@ -398,6 +398,10 @@ pub async fn print_receipt(transaction_id: u64) -> Result<(), String> {
         }
 
         printer.row("Saldo poin", &customer.points.to_string());
+
+        if customer.debt > 0 {
+            printer.row("Sisa kasbon", &money::rupiah(customer.debt));
+        }
     }
 
     printer.separator();

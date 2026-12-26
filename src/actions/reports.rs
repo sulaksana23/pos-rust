@@ -4,13 +4,14 @@ use std::collections::{BTreeMap, HashMap};
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
-use crate::models::{Expense, PaymentMethod, Product, Transaction, TransactionReturn, TransactionStatus};
+use crate::models::{DebtPayment, Expense, PaymentMethod, Product, Transaction, TransactionReturn, TransactionStatus};
 use crate::support::clock::StoreClock;
 
 struct Dataset {
     transactions: Vec<Transaction>,
     returns: Vec<TransactionReturn>,
     expenses: Vec<Expense>,
+    debt_payments: Vec<DebtPayment>,
     return_methods: HashMap<u64, PaymentMethod>,
     product_categories: HashMap<u64, Option<String>>,
 }
@@ -59,6 +60,11 @@ async fn load(from: Date, to: Date) -> laravel::Result<Dataset> {
         .get()
         .await?;
 
+    let debt_payments: Vec<DebtPayment> = DebtPayment::query()
+        .filter(DebtPayment::created_at.ge(start) & DebtPayment::created_at.lt(end))
+        .get()
+        .await?;
+
     let mut product_ids: Vec<u64> = Vec::new();
 
     for transaction in &transactions {
@@ -85,6 +91,7 @@ async fn load(from: Date, to: Date) -> laravel::Result<Dataset> {
         transactions,
         returns,
         expenses,
+        debt_payments,
         return_methods,
         product_categories,
     })
@@ -424,12 +431,16 @@ pub async fn sales_report(from: Date, to: Date) -> laravel::Result<Value> {
         let Some(method) = data.return_methods.get(&transaction_return.transaction_id) else {
             continue;
         };
-        let key = if matches!(method, PaymentMethod::Cash | PaymentMethod::Mixed) {
-            "cash"
-        } else {
-            method.label()
-        };
-        *returns_by_method.entry(key.to_owned()).or_default() += transaction_return.refund_total;
+        let cash = transaction_return.cash_refund(*method);
+        let debt = transaction_return.debt_reduction;
+
+        for (label, amount) in [
+            (PaymentMethod::Cash.label(), cash),
+            (PaymentMethod::Credit.label(), debt),
+            (method.label(), transaction_return.refund_total - cash - debt),
+        ] {
+            *returns_by_method.entry(label.to_owned()).or_default() += amount;
+        }
     }
 
     let cash_change: i64 = data.transactions.iter().map(|transaction| transaction.change).sum();
@@ -619,6 +630,8 @@ pub async fn cash_flow(from: Date, to: Date) -> laravel::Result<Value> {
     let mut summary = json!({
         "cash_in": 0,
         "non_cash_in": 0,
+        "credit_sales": 0,
+        "debt_paid": 0,
         "cash_refund": 0,
         "non_cash_refund": 0,
         "expenses": expenses_total,
@@ -637,6 +650,8 @@ pub async fn cash_flow(from: Date, to: Date) -> laravel::Result<Value> {
         let mut cash_in = 0;
         let mut non_cash_in = 0;
         let mut cash_change = 0;
+        let mut credit_sales = 0;
+        let mut debt_paid = 0;
 
         for transaction in data
             .transactions
@@ -646,6 +661,11 @@ pub async fn cash_flow(from: Date, to: Date) -> laravel::Result<Value> {
             cash_change += transaction.change;
 
             for payment in &transaction.payments {
+                if payment.method == PaymentMethod::Credit {
+                    credit_sales += payment.amount;
+                    continue;
+                }
+
                 if payment.method == PaymentMethod::Cash {
                     cash_in += payment.amount;
                 } else {
@@ -658,16 +678,33 @@ pub async fn cash_flow(from: Date, to: Date) -> laravel::Result<Value> {
 
         cash_in = (cash_in - cash_change).max(0);
 
+        for payment in data
+            .debt_payments
+            .iter()
+            .filter(|payment| clock.date_of(payment.created_at) == cursor)
+        {
+            if payment.method == PaymentMethod::Cash {
+                cash_in += payment.amount;
+            } else {
+                non_cash_in += payment.amount;
+            }
+
+            debt_paid += payment.amount;
+            *by_method.entry(payment.method.label().to_owned()).or_default() += payment.amount;
+        }
+
         let mut cash_refund = 0;
         let mut non_cash_refund = 0;
 
         for transaction_return in data.returns.iter().filter(|r| clock.date_of(r.created_at) == cursor) {
-            let method = data.return_methods.get(&transaction_return.transaction_id);
-            if matches!(method, Some(PaymentMethod::Cash | PaymentMethod::Mixed)) {
-                cash_refund += transaction_return.refund_total;
-            } else {
-                non_cash_refund += transaction_return.refund_total;
-            }
+            let cash = data
+                .return_methods
+                .get(&transaction_return.transaction_id)
+                .map(|method| transaction_return.cash_refund(*method))
+                .unwrap_or(0);
+
+            cash_refund += cash;
+            non_cash_refund += transaction_return.refund_total - transaction_return.debt_reduction - cash;
         }
 
         let day_expense_rows: Vec<&Expense> = data.expenses.iter().filter(|e| e.date == cursor).collect();
@@ -682,6 +719,8 @@ pub async fn cash_flow(from: Date, to: Date) -> laravel::Result<Value> {
         for (key, value) in [
             ("cash_in", cash_in),
             ("non_cash_in", non_cash_in),
+            ("credit_sales", credit_sales),
+            ("debt_paid", debt_paid),
             ("cash_refund", cash_refund),
             ("non_cash_refund", non_cash_refund),
             ("net", net),

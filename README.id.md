@@ -3,7 +3,7 @@
 [English](README.md) | Bahasa Indonesia
 
 [![CI](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml)
-[![Versi](https://img.shields.io/badge/versi-0.2.0-0891b2)](CHANGELOG.md)
+[![Versi](https://img.shields.io/badge/versi-0.3.0-0891b2)](CHANGELOG.md)
 
 Aplikasi kasir untuk kafe dan restoran: kasir, pesan mandiri lewat QR meja, layar dapur, stok, pembelian, dan laporan. Dibuat dengan Laravel for Rust, React, dan PostgreSQL.
 
@@ -22,6 +22,18 @@ Versi PHP ada di [cabang `php-laravel` pada repositori pos](https://github.com/s
 Dine-in, takeaway, dan delivery, dengan varian, catatan, diskon, voucher, poin member, dan PPN. Pembayaran bisa tunai, QRIS, transfer, kartu, atau gabungan. Pesanan yang belum dibayar bisa disimpan, dipindah meja, digabung, atau dipisah.
 
 ![Struk setelah pembayaran](docs/images/struk.png)
+
+### Barcode dan harga grosir
+
+Pindai barang dengan alat pemindai USB atau Bluetooth untuk memasukkannya ke keranjang. Label barcode dicetak dari halaman Produk. Harga grosir berlaku sendiri begitu jumlahnya tercapai.
+
+![Lembar label barcode](docs/images/label.png)
+
+### Kasbon
+
+Catat sebagian atau seluruh belanja sebagai kasbon pelanggan, terima cicilannya, lalu kirim pengingat atau struk lewat WhatsApp. Hanya uang yang sudah dibayar yang masuk arus kas dan tutup kasir.
+
+![Pelanggan yang masih punya kasbon](docs/images/kasbon.png)
 
 ### Pesan mandiri lewat QR
 
@@ -107,6 +119,7 @@ Tersedia juga: penyesuaian stok dengan impor dan ekspor CSV, printer termal ESC/
 | Bagian | Admin | Kasir |
 | --- | --- | --- |
 | Dashboard, kasir, pesanan terbuka, reservasi, dapur | Ya | Ya |
+| Pelanggan dan pembayaran kasbon | Ya | Ya |
 | Riwayat transaksi | Semua | Miliknya sendiri |
 | Void, retur, dan tukar barang | Ya | Tidak |
 | Produk, stok, supplier, dan pembelian | Ya | Tidak |
@@ -179,7 +192,7 @@ Masuk dengan `admin@pos.test` dan kata sandi `password`.
 | --- | --- |
 | `cargo run -- reverb:start` | Menjalankan kabar langsung untuk layar dapur |
 | `cargo run -- schedule:work` | Menjalankan backup harian terjadwal |
-| `cargo test` | Menjalankan 172 tes; perlu PostgreSQL |
+| `cargo test` | Menjalankan 181 tes; perlu PostgreSQL |
 | `cargo clippy --all-targets` | Memeriksa kode Rust |
 | `npm run check` | Memeriksa format dan tipe tampilan |
 | `npm run build` | Membangun tampilan untuk produksi |
@@ -207,6 +220,7 @@ Masuk dengan `admin@pos.test` dan kata sandi `password`.
 ## Batas saat ini
 
 - **Zona waktu.** Satu instalasi memakai satu zona waktu: WIB, WITA, atau WIT, dipilih di menu Pengaturan. Bawaannya WITA dan bisa diganti lewat `POS_TIMEZONE`.
+- **WhatsApp** terbuka dengan pesan yang sudah terisi; petugas menekan kirim sendiri.
 - **QRIS, transfer, dan kartu** dicatat manual oleh kasir. Belum ada sambungan ke penyedia pembayaran.
 
 ## Lisensi

@@ -8,7 +8,10 @@ export type ProductValues = {
     name: string;
     category: string | null;
     image: string | null;
+    barcode: string | null;
     price: number;
+    wholesale_min_qty: number | null;
+    wholesale_price: number | null;
     cost: number;
     stock: number;
     stock_alert: number;
@@ -28,7 +31,10 @@ export default function ProductForm({ product, categoryOptions, action, method }
         name: product?.name ?? '',
         category: product?.category ?? '',
         image: product?.image ?? '',
+        barcode: product?.barcode ?? '',
         price: product?.price ?? 0,
+        wholesale_min_qty: product?.wholesale_min_qty?.toString() ?? '',
+        wholesale_price: product?.wholesale_price?.toString() ?? '',
         cost: product?.cost ?? 0,
         stock: product?.stock ?? 0,
         stock_alert: product?.stock_alert ?? 5,
@@ -38,6 +44,9 @@ export default function ProductForm({ product, categoryOptions, action, method }
     transform((values) => ({
         ...values,
         category: values.category === '' ? null : values.category,
+        barcode: values.barcode.trim() === '' ? null : values.barcode.trim(),
+        wholesale_min_qty: values.wholesale_min_qty === '' ? null : Number(values.wholesale_min_qty),
+        wholesale_price: values.wholesale_price === '' ? null : Number(values.wholesale_price),
         image: values.image.trim() === '' ? null : values.image.trim(),
     }));
 
@@ -87,6 +96,26 @@ export default function ProductForm({ product, categoryOptions, action, method }
                         className={inputClass}
                     />
                     {errors.name && <p className="mt-1 text-[11px] text-rose-600">{errors.name}</p>}
+                </div>
+
+                <div className="sm:col-span-2">
+                    <label htmlFor="barcode" className="mb-1 block text-[11px] font-medium text-slate-600">
+                        Barcode
+                    </label>
+                    <input
+                        id="barcode"
+                        type="text"
+                        maxLength={64}
+                        value={data.barcode}
+                        placeholder="Klik di sini lalu pindai kemasannya"
+                        onChange={(event) => setData('barcode', event.target.value)}
+                        onKeyDown={(event) => {
+                            // A scanner ends with Enter, which would submit the form half filled in.
+                            if (event.key === 'Enter') event.preventDefault();
+                        }}
+                        className={inputClass}
+                    />
+                    {errors.barcode && <p className="mt-1 text-[11px] text-rose-600">{errors.barcode}</p>}
                 </div>
 
                 <div className="sm:col-span-2">
@@ -163,6 +192,43 @@ export default function ProductForm({ product, categoryOptions, action, method }
                         className={inputClass}
                     />
                     {errors.cost && <p className="mt-1 text-[11px] text-rose-600">{errors.cost}</p>}
+                </div>
+
+                <div>
+                    <label htmlFor="wholesale_min_qty" className="mb-1 block text-[11px] font-medium text-slate-600">
+                        Grosir mulai beli (jumlah)
+                    </label>
+                    <input
+                        id="wholesale_min_qty"
+                        type="number"
+                        min={2}
+                        max={999}
+                        value={data.wholesale_min_qty}
+                        placeholder="mis. 12"
+                        onChange={(event) => setData('wholesale_min_qty', event.target.value)}
+                        className={inputClass}
+                    />
+                    {errors.wholesale_min_qty && (
+                        <p className="mt-1 text-[11px] text-rose-600">{errors.wholesale_min_qty}</p>
+                    )}
+                </div>
+
+                <div>
+                    <label htmlFor="wholesale_price" className="mb-1 block text-[11px] font-medium text-slate-600">
+                        Harga grosir per barang (Rp)
+                    </label>
+                    <input
+                        id="wholesale_price"
+                        type="number"
+                        min={0}
+                        value={data.wholesale_price}
+                        placeholder="Kosongkan bila tidak ada"
+                        onChange={(event) => setData('wholesale_price', event.target.value)}
+                        className={inputClass}
+                    />
+                    {errors.wholesale_price && (
+                        <p className="mt-1 text-[11px] text-rose-600">{errors.wholesale_price}</p>
+                    )}
                 </div>
 
                 <div>

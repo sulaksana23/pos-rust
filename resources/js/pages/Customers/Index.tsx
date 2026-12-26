@@ -13,6 +13,7 @@ type CustomerRow = {
     phone: string | null;
     email: string | null;
     points: number;
+    debt: number;
     transactions_count: number;
     spent_total: number;
 };
@@ -110,6 +111,11 @@ export default function Index({
                                         <Link href={`/customers/${customer.id}`} className="hover:text-cyan-700">
                                             {customer.name}
                                         </Link>
+                                        {customer.debt > 0 && (
+                                            <span className="block text-[10px] font-semibold text-rose-700 tabular-nums">
+                                                Kasbon {rupiah(customer.debt)}
+                                            </span>
+                                        )}
                                     </td>
                                     <td className="px-3 py-2 tabular-nums">{customer.phone ?? '—'}</td>
                                     <td className="px-3 py-2 text-center font-semibold text-cyan-700 tabular-nums">
