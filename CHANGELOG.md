@@ -15,6 +15,7 @@ Nomor versi mengikuti [Semantic Versioning](https://semver.org/).
 
 - Tutup kasir kini menghitung retur tunai dari penjualan hari sebelumnya dan pembayaran tunai ke supplier.
 - Laporan metode bayar kini mengurangi tunai dengan retur tunai.
+- Di HP, nomor pelanggan di halaman Kasbon tidak lagi menempel ke jumlah utangnya.
 
 ### Saat memperbarui
 

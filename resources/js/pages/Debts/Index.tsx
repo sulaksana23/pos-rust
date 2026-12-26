@@ -57,7 +57,7 @@ export default function Index({
                     <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
                         {customers.data.map((customer) => (
                             <li key={customer.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-3">
-                                <div className="min-w-0 flex-1">
+                                <div className="min-w-32 flex-1">
                                     <Link
                                         href={`/customers/${customer.id}`}
                                         className="block truncate text-[13px] font-medium text-slate-800 hover:text-cyan-700"
