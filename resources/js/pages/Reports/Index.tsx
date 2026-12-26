@@ -1,9 +1,11 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Icon from '../../components/Icon';
 import AppLayout from '../../layouts/AppLayout';
+import { datePresets } from '../../lib/dates';
 import { number, rupiah } from '../../lib/format';
+import type { SharedProps } from '../../types';
 
 type Summary = {
     revenue: number;
@@ -29,19 +31,6 @@ type OrderTypeRow = { order_type: string; trx_count: number; total: number };
 type CashierRow = { cashier: string; trx_count: number; total: number };
 type PaymentRow = { payment_method: string; trx_count: number; total: number };
 type ExpenseCategoryRow = { category: string; total: number };
-
-function addDays(base: Date, days: number): Date {
-    const copy = new Date(base);
-    copy.setDate(copy.getDate() + days);
-    return copy;
-}
-
-function isoDate(date: Date): string {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-}
 
 function shortDate(value: string): string {
     const [, month, day] = value.split('-');
@@ -82,13 +71,7 @@ export default function Index({
     const [fromDate, setFromDate] = useState(from);
     const [toDate, setToDate] = useState(to);
 
-    const today = new Date();
-    const presets = [
-        { label: 'Hari ini', from: isoDate(today), to: isoDate(today) },
-        { label: '7 hari', from: isoDate(addDays(today, -6)), to: isoDate(today) },
-        { label: '30 hari', from: isoDate(addDays(today, -29)), to: isoDate(today) },
-        { label: 'Bulan ini', from: isoDate(new Date(today.getFullYear(), today.getMonth(), 1)), to: isoDate(today) },
-    ];
+    const presets = datePresets(usePage<SharedProps>().props.today);
 
     const maxDaily = Math.max(1, ...chartDays.map((day) => day.total));
     const maxQty = Math.max(1, ...topProducts.map((item) => item.qty_sum));

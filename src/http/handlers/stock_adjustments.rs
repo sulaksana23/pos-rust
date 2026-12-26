@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::actions::reports::csv_line;
 use crate::models::{Product, StockAdjustment, StockAdjustmentReason, User};
+use crate::support::clock::StoreClock;
 
 #[laravel::query]
 pub struct StockAdjustmentFilters {
@@ -55,6 +56,7 @@ fn reasons() -> Vec<Value> {
 
 /// Stock adjustment history with a search box on product name or SKU.
 pub async fn index(Query(filters): Query<StockAdjustmentFilters>) -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let search = filters
         .q
         .as_deref()
@@ -103,7 +105,7 @@ pub async fn index(Query(filters): Query<StockAdjustmentFilters>) -> laravel::Re
         .map(|adjustment| {
             json!({
                 "id": adjustment.id,
-                "created_at": adjustment.created_at.format("%d/%m/%Y %H:%M").to_string(),
+                "created_at": clock.stamp(adjustment.created_at),
                 "product_name": adjustment.product.name,
                 "product_sku": adjustment.product.sku,
                 "qty_before": adjustment.qty_before,
@@ -216,6 +218,7 @@ pub async fn store(
 
 /// Products and their stock as a CSV template for the bulk import.
 pub async fn export() -> laravel::Result<Response> {
+    let clock = StoreClock::load().await?;
     let products = Product::query().order_by(Product::name).get().await?;
 
     let mut csv = String::from('\u{feff}');
@@ -232,7 +235,7 @@ pub async fn export() -> laravel::Result<Response> {
         csv.push('\n');
     }
 
-    let filename = format!("stok-produk-{}.csv", laravel::now().format("%Y%m%d-%H%M%S"));
+    let filename = format!("stok-produk-{}.csv", clock.now().format("%Y%m%d-%H%M%S"));
 
     Ok(csv.with_headers([
         ("content-type", "text/csv; charset=UTF-8".to_owned()),

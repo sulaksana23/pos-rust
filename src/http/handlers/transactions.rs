@@ -8,7 +8,6 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
-use laravel::time::tz::TimeZone;
 use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -19,6 +18,7 @@ use crate::models::{
     ActivityLog, Customer, KitchenStatus, KitchenTicket, PaymentMethod, Product, Setting, Transaction, TransactionItem,
     TransactionPolicy, TransactionReturn, TransactionStatus, User, Voucher,
 };
+use crate::support::clock::StoreClock;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -47,9 +47,10 @@ pub async fn index(
     Authenticated(user): Authenticated<User>,
     Query(filters): Query<TransactionFilters>,
 ) -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let (from, to) = date_range(filters.from, filters.to);
 
-    let transactions = matching(&user, &filters, from, to)?
+    let transactions = matching(&clock, &user, &filters, from, to)?
         .with(Transaction::user)
         .with_count(Transaction::items)
         .with_sum(Transaction::items, TransactionItem::qty)
@@ -61,7 +62,7 @@ pub async fn index(
         .map(|transaction| TransactionRow {
             id: transaction.id,
             receipt_no: transaction.receipt_no.clone(),
-            created_at: transaction.created_at.format("%d/%m/%Y %H:%M").to_string(),
+            created_at: clock.stamp(transaction.created_at),
             cashier: transaction.user.name.clone(),
             items_count: transaction.items.count(),
             items_qty: transaction.items.sum(TransactionItem::qty),
@@ -72,11 +73,11 @@ pub async fn index(
         });
 
     let completed = || -> laravel::Result<Builder<Transaction>> {
-        Ok(matching(&user, &filters, from, to)?.filter(Transaction::status.eq(TransactionStatus::Completed)))
+        Ok(matching(&clock, &user, &filters, from, to)?.filter(Transaction::status.eq(TransactionStatus::Completed)))
     };
 
     let summary = json!({
-        "count": matching(&user, &filters, from, to)?.count().await?,
+        "count": matching(&clock, &user, &filters, from, to)?.count().await?,
         "total": completed()?.sum(Transaction::total).await?.unwrap_or(0),
         "items": TransactionItem::query()
             .filter(TransactionItem::transaction_id.is_in(completed()?.select_column(Transaction::id)))
@@ -100,6 +101,7 @@ pub async fn index(
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>, transaction: Transaction) -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     user.authorize(TransactionPolicy::view, &transaction).await?;
 
     let mut transaction = transaction;
@@ -179,7 +181,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, transaction: Transac
                 "id": transaction_return.id,
                 "reason": transaction_return.reason,
                 "cashier": transaction_return.user.name,
-                "created_at": transaction_return.created_at.format("%d/%m/%Y %H:%M").to_string(),
+                "created_at": clock.stamp(transaction_return.created_at),
                 "gross_amount": transaction_return.gross_amount,
                 "discount_share": transaction_return.discount_share,
                 "tax_share": transaction_return.tax_share,
@@ -227,7 +229,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, transaction: Transac
             transaction => json!({
                 "id": transaction.id,
                 "receipt_no": transaction.receipt_no,
-                "created_at": transaction.created_at.format("%d/%m/%Y %H:%M").to_string(),
+                "created_at": clock.stamp(transaction.created_at),
                 "cashier": transaction.user.name,
                 "subtotal": transaction.subtotal,
                 "discount": transaction.discount,
@@ -250,7 +252,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, transaction: Transac
                 "voucher_discount": transaction.voucher_discount,
                 "receipt_url": route!(receipt::show, &transaction)?,
                 "status": transaction.status,
-                "voided_at": transaction.voided_at.map(|at| at.format("%d/%m/%Y %H:%M").to_string()),
+                "voided_at": transaction.voided_at.map(|at| clock.stamp(at)),
                 "void_reason": transaction.void_reason,
                 "exchange_of": exchange_of.map(|original| json!({ "id": original.id, "receipt_no": original.receipt_no })),
                 "exchanges": exchanges,
@@ -600,6 +602,7 @@ async fn restore_stock(product_id: u64, qty: i64) -> laravel::Result<()> {
 
 /// Transactions the user may see that match the filters: cashiers see only their own sales.
 fn matching(
+    clock: &StoreClock,
     user: &User,
     filters: &TransactionFilters,
     from: Option<Date>,
@@ -612,11 +615,11 @@ fn matching(
     }
 
     if let Some(from) = from {
-        query = query.filter(Transaction::created_at.ge(start_of(from)?));
+        query = query.filter(Transaction::created_at.ge(clock.start_of(from)?));
     }
 
     if let Some(to) = to {
-        query = query.filter(Transaction::created_at.lt(start_of(to.tomorrow()?)?));
+        query = query.filter(Transaction::created_at.lt(clock.start_of(to.tomorrow()?)?));
     }
 
     Ok(query)
@@ -628,10 +631,6 @@ fn date_range(from: Option<Date>, to: Option<Date>) -> (Option<Date>, Option<Dat
         (Some(from), Some(to)) if from > to => (Some(to), Some(from)),
         range => range,
     }
-}
-
-fn start_of(date: Date) -> laravel::Result<laravel::time::Timestamp> {
-    Ok(date.to_zoned_datetime(TimeZone::UTC)?.timestamp())
 }
 
 /// Sends a receipt straight to the configured thermal printer over the network.

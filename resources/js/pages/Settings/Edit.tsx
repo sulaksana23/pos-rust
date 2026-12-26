@@ -1,14 +1,16 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Icon from '../../components/Icon';
 import AppLayout from '../../layouts/AppLayout';
+import type { SharedProps } from '../../types';
 
 type Settings = {
     store_name: string;
     store_address: string;
     store_phone: string;
     receipt_footer: string;
+    timezone: string;
     default_tax_rate: string;
     loyalty_earn_per: number;
     loyalty_point_value: number;
@@ -19,12 +21,20 @@ type Settings = {
     printer_auto_kitchen: boolean;
 };
 
-export default function Edit({ settings }: { settings: Settings }) {
+export default function Edit({
+    settings,
+    timezones,
+}: {
+    settings: Settings;
+    timezones: { value: string; label: string }[];
+}) {
+    const { version } = usePage<SharedProps>().props;
     const [form, setForm] = useState({
         store_name: settings.store_name,
         store_address: settings.store_address,
         store_phone: settings.store_phone,
         receipt_footer: settings.receipt_footer,
+        timezone: settings.timezone,
         default_tax_rate: settings.default_tax_rate,
         loyalty_earn_per: String(settings.loyalty_earn_per),
         loyalty_point_value: String(settings.loyalty_point_value),
@@ -74,7 +84,7 @@ export default function Edit({ settings }: { settings: Settings }) {
                         Pengaturan Toko
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-500">
-                        Identitas toko, pajak, poin member, dan printer thermal.
+                        Identitas toko, zona waktu, pajak, poin member, dan printer thermal.
                     </p>
                 </div>
             </div>
@@ -140,6 +150,27 @@ export default function Edit({ settings }: { settings: Settings }) {
                             {errors.receipt_footer && (
                                 <p className="mt-1 text-[11px] text-rose-600">{errors.receipt_footer}</p>
                             )}
+                        </div>
+                        <div>
+                            <label htmlFor="timezone" className={labelClass}>
+                                Zona waktu
+                            </label>
+                            <select
+                                id="timezone"
+                                value={form.timezone}
+                                onChange={(event) => setForm({ ...form, timezone: event.target.value })}
+                                className={inputClass}
+                            >
+                                {timezones.map((zone) => (
+                                    <option key={zone.value} value={zone.value}>
+                                        {zone.label}
+                                    </option>
+                                ))}
+                            </select>
+                            <p className="mt-1 text-[11px] text-slate-400">
+                                Menentukan jam di struk serta pergantian hari pada laporan dan tutup kasir.
+                            </p>
+                            {errors.timezone && <p className="mt-1 text-[11px] text-rose-600">{errors.timezone}</p>}
                         </div>
                     </div>
                 </div>
@@ -286,7 +317,7 @@ export default function Edit({ settings }: { settings: Settings }) {
                     </div>
                 </div>
 
-                <div className="lg:col-span-2">
+                <div className="flex items-center justify-between gap-3 lg:col-span-2">
                     <button
                         type="submit"
                         disabled={processing}
@@ -294,6 +325,7 @@ export default function Edit({ settings }: { settings: Settings }) {
                     >
                         <Icon name="check" className="h-3.5 w-3.5" /> Simpan Pengaturan
                     </button>
+                    <span className="text-[11px] tabular-nums text-slate-400">POS versi {version}</span>
                 </div>
             </form>
         </AppLayout>

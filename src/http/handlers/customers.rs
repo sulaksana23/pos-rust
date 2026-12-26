@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::models::{Customer, Transaction, TransactionStatus};
+use crate::support::clock::StoreClock;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -156,6 +157,7 @@ pub async fn store(input: ValidRequest<CustomerForm>) -> laravel::Result<Respons
 }
 
 pub async fn show(customer: Customer) -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let completed = || {
         Transaction::query()
             .filter(Transaction::customer_id.eq(customer.id) & Transaction::status.eq(TransactionStatus::Completed))
@@ -165,7 +167,7 @@ pub async fn show(customer: Customer) -> laravel::Result<Page> {
         .order_by(Transaction::created_at.desc())
         .first()
         .await?
-        .map(|transaction| transaction.created_at.format("%d/%m/%Y %H:%M").to_string());
+        .map(|transaction| clock.stamp(transaction.created_at));
 
     let stats = json!({
         "count": completed().count().await?,
@@ -187,7 +189,7 @@ pub async fn show(customer: Customer) -> laravel::Result<Page> {
             json!({
                 "id": transaction.id,
                 "receipt_no": transaction.receipt_no,
-                "created_at": transaction.created_at.format("%d/%m/%Y %H:%M").to_string(),
+                "created_at": clock.stamp(transaction.created_at),
                 "cashier": transaction.user.name,
                 "total": transaction.total,
                 "status": transaction.status,

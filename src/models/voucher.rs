@@ -65,12 +65,10 @@ impl Voucher {
     }
 
     /// Why the voucher can't be used for a spend of this size, or `None` when it can.
-    pub fn unavailable_reason(&self, spend: i64) -> Option<String> {
+    pub fn unavailable_reason(&self, spend: i64, today: Date) -> Option<String> {
         if !self.is_active {
             return Some("Voucher tidak aktif.".into());
         }
-
-        let today = laravel::time::today();
 
         if let Some(starts_at) = self.starts_at
             && today < starts_at

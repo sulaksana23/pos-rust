@@ -13,6 +13,7 @@ use crate::models::{
     ActivityLog, PaymentMethod, Product, Purchase, PurchaseItem, PurchasePayment, PurchaseStatus, StockAdjustment,
     StockAdjustmentReason, Supplier, User,
 };
+use crate::support::clock::StoreClock;
 use crate::support::money;
 
 #[laravel::query]
@@ -85,6 +86,8 @@ fn cleaned(value: &Option<String>) -> Option<String> {
 pub async fn index(Query(filters): Query<PurchaseFilters>) -> laravel::Result<Page> {
     let unpaid = is_truthy(filters.unpaid.as_deref());
 
+    let clock = StoreClock::load().await?;
+
     let query = || {
         let mut query = Purchase::query();
 
@@ -122,7 +125,7 @@ pub async fn index(Query(filters): Query<PurchaseFilters>) -> laravel::Result<Pa
                 "paid_amount": purchase.paid_amount,
                 "outstanding": purchase.outstanding(),
                 "due_date": purchase.due_date.map(|date| date.to_string()),
-                "is_overdue": purchase.is_overdue(),
+                "is_overdue": purchase.is_overdue(clock.today()),
             })
         });
 
@@ -130,7 +133,7 @@ pub async fn index(Query(filters): Query<PurchaseFilters>) -> laravel::Result<Pa
     let summary = json!({
         "ordered": Purchase::query().filter(Purchase::status.eq(PurchaseStatus::Ordered)).count().await?,
         "debt": unpaid_purchases.iter().map(Purchase::outstanding).sum::<i64>(),
-        "overdue": unpaid_purchases.iter().filter(|purchase| purchase.is_overdue()).count(),
+        "overdue": unpaid_purchases.iter().filter(|purchase| purchase.is_overdue(clock.today())).count(),
     });
 
     let suppliers: Vec<Value> = Supplier::query()
@@ -253,6 +256,7 @@ pub async fn store(
 }
 
 pub async fn show(purchase: Purchase) -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let purchase = Purchase::query()
         .filter(Purchase::id.eq(purchase.id))
         .with((
@@ -281,11 +285,11 @@ pub async fn show(purchase: Purchase) -> laravel::Result<Page> {
         "total": purchase.total,
         "paid_amount": purchase.paid_amount,
         "outstanding": purchase.outstanding(),
-        "is_overdue": purchase.is_overdue(),
+        "is_overdue": purchase.is_overdue(clock.today()),
         "supplier": { "id": purchase.supplier.id, "name": purchase.supplier.name },
         "created_by": purchase.user.name,
         "received_by": purchase.received_by_user.as_ref().map(|user| user.name.clone()),
-        "received_at": purchase.received_at.map(|at| at.format("%d/%m/%Y %H:%M").to_string()),
+        "received_at": purchase.received_at.map(|at| clock.stamp(at)),
         "items": purchase.items.iter().map(|item| json!({
             "product_name": item.product_name,
             "qty": item.qty,

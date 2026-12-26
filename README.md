@@ -3,6 +3,7 @@
 English | [Bahasa Indonesia](README.id.md)
 
 [![CI](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-0.2.0-0891b2)](CHANGELOG.md)
 
 A point of sale for cafes and restaurants: cashier, table QR ordering, kitchen board, stock, purchasing and reports. Built with Laravel for Rust, React and PostgreSQL. The interface is in Indonesian.
 
@@ -178,7 +179,7 @@ Sign in with `admin@pos.test` and the password `password`.
 | --- | --- |
 | `cargo run -- reverb:start` | Run live updates for the kitchen board |
 | `cargo run -- schedule:work` | Run the scheduled daily backup |
-| `cargo test` | Run the 167 tests; needs PostgreSQL |
+| `cargo test` | Run the 172 tests; needs PostgreSQL |
 | `cargo clippy --all-targets` | Check the Rust code |
 | `npm run check` | Check frontend formatting and types |
 | `npm run build` | Build the frontend for production |
@@ -205,7 +206,7 @@ Sign in with `admin@pos.test` and the password `password`.
 
 ## Current limits
 
-- **Time zone.** Dates and times still use UTC. In Indonesia, "today" on the dashboard, reports and cash closing changes at 07:00 WIB, 08:00 WITA or 09:00 WIT, and receipt times are 7 to 9 hours behind.
+- **Time zone.** Each installation uses one time zone: WIB, WITA or WIT, chosen under Pengaturan (Settings). WITA is the default; `POS_TIMEZONE` changes it.
 - **QRIS, transfer and card** payments are recorded by the cashier. No payment provider is connected yet.
 
 ## Licence

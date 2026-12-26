@@ -3,9 +3,11 @@ use laravel::view::View;
 use serde_json::json;
 
 use crate::models::{PaymentMethod, Setting, Transaction, TransactionPolicy, User};
+use crate::support::clock::StoreClock;
 
 /// The printable 80mm receipt.
 pub async fn show(Authenticated(user): Authenticated<User>, mut transaction: Transaction) -> laravel::Result<View> {
+    let clock = StoreClock::load().await?;
     user.authorize(TransactionPolicy::view, &transaction).await?;
 
     transaction
@@ -45,7 +47,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, mut transaction: Tra
         data! {
             store_name => Setting::store_name().await?,
             transaction => &transaction,
-            date => transaction.created_at.format("%d/%m/%Y %H:%M").to_string(),
+            date => clock.stamp(transaction.created_at),
             cashier => &transaction.user.name,
             payment_method_label => transaction.payment_method.label(),
             is_cash => transaction.payment_method == PaymentMethod::Cash,

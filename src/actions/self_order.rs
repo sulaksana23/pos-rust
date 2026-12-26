@@ -12,6 +12,7 @@ use crate::events::KitchenTicketsChanged;
 use crate::models::{
     DiningTable, KitchenStatus, KitchenTicket, OpenBill, OpenBillItem, OpenBillSource, OrderType, Product,
 };
+use crate::support::clock::StoreClock;
 
 #[derive(Clone, Debug)]
 pub struct SelfOrderLine {
@@ -252,6 +253,7 @@ pub async fn status_payload(table: &DiningTable) -> laravel::Result<Value> {
 
 /// Bill payload for the customer page, with kitchen status translated into customer language.
 pub async fn self_order_payload(bill: &OpenBill) -> laravel::Result<Value> {
+    let clock = StoreClock::load().await?;
     let ticket = KitchenTicket::query()
         .filter(KitchenTicket::open_bill_id.eq(bill.id))
         .order_by(KitchenTicket::id.desc())
@@ -307,37 +309,35 @@ pub async fn self_order_payload(bill: &OpenBill) -> laravel::Result<Value> {
             1,
         ),
     };
-    let status_time = ticket
-        .as_ref()
-        .map(|ticket| ticket.updated_at.format("%H:%M").to_string());
+    let status_time = ticket.as_ref().map(|ticket| clock.time(ticket.updated_at));
 
     let timeline = json!([
         {
             "key": "accepted",
             "label": "Diterima",
             "description": "Pesanan masuk ke dapur",
-            "at": bill.created_at.format("%H:%M").to_string(),
+            "at": clock.time(bill.created_at),
             "done": true,
         },
         {
             "key": "preparing",
             "label": "Disiapkan",
             "description": "Dapur mulai menyiapkan pesanan",
-            "at": if started { ticket.as_ref().and_then(|ticket| ticket.started_at).map(|at| at.format("%H:%M").to_string()) } else { None },
+            "at": if started { ticket.as_ref().and_then(|ticket| ticket.started_at).map(|at| clock.time(at)) } else { None },
             "done": started,
         },
         {
             "key": "ready",
             "label": "Siap",
             "description": "Siap diantar ke meja",
-            "at": if ready { ticket.as_ref().and_then(|ticket| ticket.ready_at).map(|at| at.format("%H:%M").to_string()) } else { None },
+            "at": if ready { ticket.as_ref().and_then(|ticket| ticket.ready_at).map(|at| clock.time(at)) } else { None },
             "done": ready,
         },
         {
             "key": "served",
             "label": "Disajikan",
             "description": "Sudah disajikan di meja",
-            "at": if served { ticket.as_ref().and_then(|ticket| ticket.completed_at).map(|at| at.format("%H:%M").to_string()) } else { None },
+            "at": if served { ticket.as_ref().and_then(|ticket| ticket.completed_at).map(|at| clock.time(at)) } else { None },
             "done": served,
         },
     ]);
@@ -371,7 +371,7 @@ pub async fn self_order_payload(bill: &OpenBill) -> laravel::Result<Value> {
         "source": bill.source,
         "total": bill.total(),
         "items_count": bill.items_count(),
-        "updated_at": bill.updated_at.format("%d/%m %H:%M").to_string(),
+        "updated_at": clock.short_stamp(bill.updated_at),
         "items": items,
         "status_key": status_key,
         "status_label": status_label,

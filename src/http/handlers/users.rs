@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::models::{ActivityLog, Role, User};
+use crate::support::clock::StoreClock;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -68,6 +69,7 @@ impl UpdateUserForm {
 
 /// Application users with how many sales each one rang up.
 pub async fn index(Query(filters): Query<UserFilters>) -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let search = filters
         .q
         .as_deref()
@@ -104,7 +106,7 @@ pub async fn index(Query(filters): Query<UserFilters>) -> laravel::Result<Page> 
                 "role_label": user.role.label(),
                 "active": user.active,
                 "transactions_count": user.transactions.count(),
-                "created_at": user.created_at.format("%d/%m/%Y").to_string(),
+                "created_at": clock.date_of(user.created_at).format("%d/%m/%Y").to_string(),
             })
         });
 

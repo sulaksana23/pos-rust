@@ -4,12 +4,12 @@ use std::hash::{Hash, Hasher};
 use laravel::http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::time::tz::TimeZone;
 use serde_json::{Value, json};
 
 use crate::models::{KitchenStatus, KitchenTicket, Setting};
+use crate::support::clock::StoreClock;
 
-fn ticket_payload(ticket: &KitchenTicket) -> Value {
+fn ticket_payload(ticket: &KitchenTicket, clock: &StoreClock) -> Value {
     json!({
         "id": ticket.id,
         "ticket_no": ticket.ticket_no,
@@ -21,7 +21,7 @@ fn ticket_payload(ticket: &KitchenTicket) -> Value {
         "customer_name": ticket.customer_name,
         "note": ticket.note,
         "paid": ticket.transaction_id.is_some(),
-        "created_at": ticket.created_at.format("%H:%M").to_string(),
+        "created_at": clock.time(ticket.created_at),
         "age_minutes": ticket.created_at.diff_in_minutes(&laravel::now().timestamp()).max(0),
         "items": ticket.items.iter().map(|item| json!({
             "id": item.id,
@@ -49,6 +49,7 @@ fn signature(tickets: &[KitchenTicket]) -> String {
 }
 
 pub async fn index() -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let tickets: Vec<KitchenTicket> = KitchenTicket::query()
         .filter(KitchenTicket::active())
         .with(KitchenTicket::items)
@@ -61,7 +62,7 @@ pub async fn index() -> laravel::Result<Page> {
         tickets
             .iter()
             .filter(|ticket| ticket.status == status)
-            .map(ticket_payload)
+            .map(|ticket| ticket_payload(ticket, &clock))
             .collect()
     };
 
@@ -69,9 +70,8 @@ pub async fn index() -> laravel::Result<Page> {
     let cooking = columns(KitchenStatus::Cooking);
     let ready = columns(KitchenStatus::Ready);
 
-    let today = laravel::time::today();
-    let start = today.to_zoned_datetime(TimeZone::UTC)?.timestamp();
-    let end = today.tomorrow()?.to_zoned_datetime(TimeZone::UTC)?.timestamp();
+    let today = clock.today();
+    let (start, end) = clock.days(today, today)?;
 
     let completed_today = KitchenTicket::query()
         .filter(
@@ -158,10 +158,13 @@ pub async fn update_status(mut ticket: KitchenTicket, Valid(form): Valid<StatusF
         .first_or_fail()
         .await?;
 
-    Ok(Json(json!({ "ticket": ticket_payload(&ticket) })))
+    let clock = StoreClock::load().await?;
+
+    Ok(Json(json!({ "ticket": ticket_payload(&ticket, &clock) })))
 }
 
 pub async fn print_ticket(ticket: KitchenTicket) -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let store_name = Setting::store_name().await.unwrap_or_else(|_| "POS".into());
     let ticket = KitchenTicket::query()
         .filter(KitchenTicket::id.eq(ticket.id))
@@ -172,7 +175,7 @@ pub async fn print_ticket(ticket: KitchenTicket) -> laravel::Result<Page> {
     Ok(inertia::render(
         "Kitchen/Ticket",
         props! {
-            ticket => ticket_payload(&ticket),
+            ticket => ticket_payload(&ticket, &clock),
             storeName => store_name,
             printerEnabled => Setting::printer_enabled().await?,
         },

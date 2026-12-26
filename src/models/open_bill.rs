@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{ModifierSnapshot, OrderType};
+use crate::support::clock::StoreClock;
 use crate::support::money;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -45,13 +46,15 @@ pub struct OpenBill {
 }
 
 impl OpenBill {
-    pub fn next_code_prefix() -> String {
-        format!("OB-{}-", laravel::now().format("%Y%m%d"))
+    pub async fn next_code_prefix() -> laravel::Result<String> {
+        let clock = StoreClock::load().await?;
+
+        Ok(format!("OB-{}-", clock.now().format("%Y%m%d")))
     }
 
     /// Next running order code for today, like `OB-20261224-0001`.
     pub async fn next_code() -> laravel::Result<String> {
-        let prefix = Self::next_code_prefix();
+        let prefix = Self::next_code_prefix().await?;
 
         let last = OpenBill::query()
             .filter(OpenBill::code.starts_with(&prefix))

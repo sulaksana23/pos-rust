@@ -11,7 +11,11 @@ pub struct Pos {
     #[env("POS_ALLOW_REGISTRATION", default = false)]
     pub allow_registration: bool,
 
-    /// Hour of the daily automatic backup, in HH:MM.
+    /// Shop time zone until one is chosen on the settings screen.
+    #[env("POS_TIMEZONE", default = "Asia/Makassar".to_owned())]
+    pub timezone: String,
+
+    /// Hour of the daily automatic backup, in HH:MM shop time.
     #[env("POS_BACKUP_TIME", default = "23:30".to_owned())]
     pub backup_time: String,
 

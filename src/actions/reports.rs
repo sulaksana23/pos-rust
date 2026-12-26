@@ -1,13 +1,11 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
-use laravel::prelude::*;
-use laravel::time::Timestamp;
 use laravel::time::civil::Date;
-use laravel::time::tz::TimeZone;
 use serde_json::{Value, json};
 
 use crate::models::{Expense, PaymentMethod, Product, Transaction, TransactionReturn, TransactionStatus};
+use crate::support::clock::StoreClock;
 
 struct Dataset {
     transactions: Vec<Transaction>,
@@ -18,8 +16,8 @@ struct Dataset {
 }
 
 async fn load(from: Date, to: Date) -> laravel::Result<Dataset> {
-    let start = from.to_zoned_datetime(TimeZone::UTC)?.timestamp();
-    let end = to.tomorrow()?.to_zoned_datetime(TimeZone::UTC)?.timestamp();
+    let clock = StoreClock::load().await?;
+    let (start, end) = clock.days(from, to)?;
 
     let transactions: Vec<Transaction> = Transaction::query()
         .filter(
@@ -126,10 +124,6 @@ fn return_totals(returns: &[TransactionReturn]) -> ReturnTotals {
     totals
 }
 
-fn date_of(timestamp: Timestamp) -> Date {
-    timestamp.in_tz("UTC").expect("valid UTC zone").date()
-}
-
 fn day_label(date: Date) -> &'static str {
     match date.weekday().to_monday_zero_offset() {
         0 => "Sen",
@@ -144,6 +138,7 @@ fn day_label(date: Date) -> &'static str {
 
 /// Sales & gross profit report matching SalesReportService::build.
 pub async fn sales_report(from: Date, to: Date) -> laravel::Result<Value> {
+    let clock = StoreClock::load().await?;
     let data = load(from, to).await?;
     let returns = return_totals(&data.returns);
 
@@ -196,14 +191,16 @@ pub async fn sales_report(from: Date, to: Date) -> laravel::Result<Value> {
     // Daily series.
     let mut daily_totals: BTreeMap<Date, (i64, i64)> = BTreeMap::new(); // date -> (sum total, count)
     for transaction in &data.transactions {
-        let entry = daily_totals.entry(date_of(transaction.created_at)).or_default();
+        let entry = daily_totals.entry(clock.date_of(transaction.created_at)).or_default();
         entry.0 += transaction.total;
         entry.1 += 1;
     }
 
     let mut daily_returns: BTreeMap<Date, i64> = BTreeMap::new();
     for transaction_return in &data.returns {
-        *daily_returns.entry(date_of(transaction_return.created_at)).or_default() += transaction_return.refund_total;
+        *daily_returns
+            .entry(clock.date_of(transaction_return.created_at))
+            .or_default() += transaction_return.refund_total;
     }
 
     let mut daily_expenses: BTreeMap<Date, i64> = BTreeMap::new();
@@ -499,8 +496,8 @@ fn item_category(data: &Dataset, item: &crate::models::TransactionItem) -> Strin
 
 /// Rows for the CSV export, already net of returns. Fully returned items are skipped.
 pub async fn export_rows(from: Date, to: Date) -> laravel::Result<Vec<Vec<String>>> {
-    let start = from.to_zoned_datetime(TimeZone::UTC)?.timestamp();
-    let end = to.tomorrow()?.to_zoned_datetime(TimeZone::UTC)?.timestamp();
+    let clock = StoreClock::load().await?;
+    let (start, end) = clock.days(from, to)?;
 
     let transactions: Vec<Transaction> = Transaction::query()
         .filter(
@@ -549,7 +546,11 @@ pub async fn export_rows(from: Date, to: Date) -> laravel::Result<Vec<Vec<String
 
             rows.push(vec![
                 transaction.receipt_no.clone(),
-                transaction.created_at.format("%Y-%m-%d %H:%M").to_string(),
+                format!(
+                    "{} {}",
+                    clock.date_of(transaction.created_at),
+                    clock.time(transaction.created_at)
+                ),
                 transaction.user.name.clone(),
                 transaction.payment_method.label().to_owned(),
                 item.product_name.clone(),
@@ -604,6 +605,7 @@ pub const EXPORT_HEADERS: [&str; 12] = [
 
 /// Daily cash flow report matching CashFlowReportService::build.
 pub async fn cash_flow(from: Date, to: Date) -> laravel::Result<Value> {
+    let clock = StoreClock::load().await?;
     let data = load(from, to).await?;
 
     let expenses_total: i64 = data.expenses.iter().map(|expense| expense.amount).sum();
@@ -636,7 +638,11 @@ pub async fn cash_flow(from: Date, to: Date) -> laravel::Result<Value> {
         let mut non_cash_in = 0;
         let mut cash_change = 0;
 
-        for transaction in data.transactions.iter().filter(|t| date_of(t.created_at) == cursor) {
+        for transaction in data
+            .transactions
+            .iter()
+            .filter(|t| clock.date_of(t.created_at) == cursor)
+        {
             cash_change += transaction.change;
 
             for payment in &transaction.payments {
@@ -655,7 +661,7 @@ pub async fn cash_flow(from: Date, to: Date) -> laravel::Result<Value> {
         let mut cash_refund = 0;
         let mut non_cash_refund = 0;
 
-        for transaction_return in data.returns.iter().filter(|r| date_of(r.created_at) == cursor) {
+        for transaction_return in data.returns.iter().filter(|r| clock.date_of(r.created_at) == cursor) {
             let method = data.return_methods.get(&transaction_return.transaction_id);
             if matches!(method, Some(PaymentMethod::Cash | PaymentMethod::Mixed)) {
                 cash_refund += transaction_return.refund_total;

@@ -3,8 +3,9 @@ use serde_json::{Value, json};
 
 use crate::actions::open_bills::{self, OpenBillDraft, OpenBillLine};
 use crate::models::{ActivityLog, OpenBill, OpenBillItem, OrderType, User};
+use crate::support::clock::StoreClock;
 
-fn payload(bill: &OpenBill) -> Value {
+fn payload(bill: &OpenBill, clock: &StoreClock) -> Value {
     json!({
         "id": bill.id,
         "code": bill.code,
@@ -16,7 +17,7 @@ fn payload(bill: &OpenBill) -> Value {
         "source": bill.source,
         "total": bill.total(),
         "items_count": bill.items_count(),
-        "updated_at": bill.updated_at.format("%d/%m %H:%M").to_string(),
+        "updated_at": clock.short_stamp(bill.updated_at),
         "items": bill.items.iter().map(|item| json!({
             "id": item.id,
             "product_id": item.product_id,
@@ -114,9 +115,10 @@ pub async fn store(
             .collect(),
     };
 
+    let clock = StoreClock::load().await?;
     let bill = open_bills::save(&draft, &user).await?;
 
-    Ok(Json(json!({ "open_bill": payload(&bill) })))
+    Ok(Json(json!({ "open_bill": payload(&bill, &clock) })))
 }
 
 pub async fn move_bill(open_bill: OpenBill, Valid(form): Valid<MoveForm>) -> laravel::Result<Json<Value>> {
@@ -124,16 +126,18 @@ pub async fn move_bill(open_bill: OpenBill, Valid(form): Valid<MoveForm>) -> lar
         .await?
         .unwrap_or_default();
 
+    let clock = StoreClock::load().await?;
     let bill = open_bills::move_to(&open_bill, &table_number).await?;
 
-    Ok(Json(json!({ "open_bill": payload(&bill) })))
+    Ok(Json(json!({ "open_bill": payload(&bill, &clock) })))
 }
 
 pub async fn merge(open_bill: OpenBill, Valid(form): Valid<MergeForm>) -> laravel::Result<Json<Value>> {
+    let clock = StoreClock::load().await?;
     let bill = open_bills::merge(&open_bill, form.source_bill_id).await?;
 
     Ok(Json(json!({
-        "open_bill": payload(&bill),
+        "open_bill": payload(&bill, &clock),
         "removed_bill_id": form.source_bill_id,
     })))
 }
@@ -145,11 +149,12 @@ pub async fn split(open_bill: OpenBill, Valid(form): Valid<SplitForm>) -> larave
         .map(|item| (item.open_bill_item_id, item.qty))
         .collect();
 
+    let clock = StoreClock::load().await?;
     let (original, split_bill) = open_bills::split(&open_bill, &moves).await?;
 
     Ok(Json(json!({
-        "open_bill": payload(&original),
-        "split_bill": payload(&split_bill),
+        "open_bill": payload(&original, &clock),
+        "split_bill": payload(&split_bill, &clock),
     })))
 }
 
@@ -188,6 +193,6 @@ pub async fn destroy(
 }
 
 /// Shared payload helper for the kasir screen.
-pub fn bill_payload(bill: &OpenBill) -> Value {
-    payload(bill)
+pub fn bill_payload(bill: &OpenBill, clock: &StoreClock) -> Value {
+    payload(bill, clock)
 }

@@ -14,6 +14,13 @@ pub struct Setting {
     pub updated_at: Timestamp,
 }
 
+/// The Indonesian time zones offered on the settings screen.
+pub const TIMEZONES: [(&str, &str); 3] = [
+    ("Asia/Jakarta", "WIB (Jakarta)"),
+    ("Asia/Makassar", "WITA (Makassar, Bali)"),
+    ("Asia/Jayapura", "WIT (Jayapura)"),
+];
+
 impl Setting {
     pub async fn get(key: &str) -> laravel::Result<Option<String>> {
         let setting = Setting::query().filter(Setting::key.eq(key)).first().await?;
@@ -41,6 +48,14 @@ impl Setting {
         let from_store = configured.and_then(|value| value.trim().parse::<Decimal>().ok());
 
         Ok(from_store.unwrap_or_else(|| laravel::config().section::<Pos>().tax_rate.clone()))
+    }
+
+    pub async fn timezone() -> laravel::Result<String> {
+        let chosen = Setting::get("timezone")
+            .await?
+            .filter(|zone| TIMEZONES.iter().any(|(name, _)| name == zone));
+
+        Ok(chosen.unwrap_or_else(|| laravel::config().section::<Pos>().timezone.clone()))
     }
 
     /// Rupiah of net spend that earns one loyalty point; 0 disables earning.

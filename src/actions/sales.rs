@@ -12,6 +12,7 @@ use crate::models::{
     Customer, ModifierSnapshot, OrderType, PaymentMethod, Product, Setting, Transaction, TransactionPayment, User,
     Voucher,
 };
+use crate::support::clock::StoreClock;
 
 const RECEIPT_ATTEMPTS: u32 = 5;
 
@@ -199,7 +200,7 @@ async fn record(sale: &Sale, cashier: &User) -> laravel::Result<Transaction> {
                 invalid!(voucher_code => "Kode voucher tidak ditemukan.");
             };
 
-            if let Some(reason) = voucher.unavailable_reason(voucher_base) {
+            if let Some(reason) = voucher.unavailable_reason(voucher_base, StoreClock::load().await?.today()) {
                 invalid!(voucher_code => reason);
             }
 
@@ -480,7 +481,8 @@ fn some_trimmed(value: &Option<String>) -> Option<String> {
 
 /// The next receipt number for today, like `TRX-20261224-0001`.
 async fn next_receipt_no() -> laravel::Result<String> {
-    let prefix = format!("TRX-{}-", laravel::now().format("%Y%m%d"));
+    let clock = StoreClock::load().await?;
+    let prefix = format!("TRX-{}-", clock.now().format("%Y%m%d"));
 
     let last = Transaction::query()
         .filter(Transaction::receipt_no.starts_with(&prefix))

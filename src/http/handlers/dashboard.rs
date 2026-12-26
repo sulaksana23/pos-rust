@@ -2,17 +2,12 @@ use std::collections::HashMap;
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::time::Timestamp;
 use laravel::time::civil::Date;
-use laravel::time::tz::TimeZone;
 use serde_json::json;
 
 use crate::models::{Product, Transaction, TransactionReturn, TransactionStatus, User};
+use crate::support::clock::StoreClock;
 use crate::support::money;
-
-fn date_of(timestamp: Timestamp) -> Date {
-    timestamp.in_tz("UTC").expect("valid UTC zone").date()
-}
 
 fn day_label(date: Date) -> &'static str {
     match date.weekday().to_monday_zero_offset() {
@@ -27,12 +22,12 @@ fn day_label(date: Date) -> &'static str {
 }
 
 pub async fn show(Authenticated(_user): Authenticated<User>) -> laravel::Result<Page> {
-    let today = laravel::time::today();
+    let clock = StoreClock::load().await?;
+    let today = clock.today();
     let yesterday = today.yesterday()?;
     let week_start = today.minus(6.days());
 
-    let range_start = week_start.to_zoned_datetime(TimeZone::UTC)?.timestamp();
-    let range_end = today.tomorrow()?.to_zoned_datetime(TimeZone::UTC)?.timestamp();
+    let (range_start, range_end) = clock.days(week_start, today)?;
 
     let transactions: Vec<Transaction> = Transaction::query()
         .filter(
@@ -53,12 +48,12 @@ pub async fn show(Authenticated(_user): Authenticated<User>) -> laravel::Result<
     let sales_on = |date: Date| -> i64 {
         let sold: i64 = transactions
             .iter()
-            .filter(|transaction| date_of(transaction.created_at) == date)
+            .filter(|transaction| clock.date_of(transaction.created_at) == date)
             .map(|transaction| transaction.total)
             .sum();
         let refunded: i64 = returns
             .iter()
-            .filter(|transaction_return| date_of(transaction_return.created_at) == date)
+            .filter(|transaction_return| clock.date_of(transaction_return.created_at) == date)
             .map(|transaction_return| transaction_return.refund_total)
             .sum();
 
@@ -70,18 +65,18 @@ pub async fn show(Authenticated(_user): Authenticated<User>) -> laravel::Result<
 
     let trx_today = transactions
         .iter()
-        .filter(|transaction| date_of(transaction.created_at) == today)
+        .filter(|transaction| clock.date_of(transaction.created_at) == today)
         .count() as i64;
 
     let returned_items_today: i64 = returns
         .iter()
-        .filter(|transaction_return| date_of(transaction_return.created_at) == today)
+        .filter(|transaction_return| clock.date_of(transaction_return.created_at) == today)
         .flat_map(|transaction_return| transaction_return.items.iter())
         .map(|item| item.qty)
         .sum();
     let items_sold_today = (transactions
         .iter()
-        .filter(|transaction| date_of(transaction.created_at) == today)
+        .filter(|transaction| clock.date_of(transaction.created_at) == today)
         .flat_map(|transaction| transaction.items.iter())
         .map(|item| item.qty)
         .sum::<i64>()
@@ -139,11 +134,13 @@ pub async fn show(Authenticated(_user): Authenticated<User>) -> laravel::Result<
     let mut daily_returns: HashMap<Date, i64> = HashMap::new();
 
     for transaction in &transactions {
-        *daily_totals.entry(date_of(transaction.created_at)).or_default() += transaction.total;
+        *daily_totals.entry(clock.date_of(transaction.created_at)).or_default() += transaction.total;
     }
 
     for transaction_return in &returns {
-        *daily_returns.entry(date_of(transaction_return.created_at)).or_default() += transaction_return.refund_total;
+        *daily_returns
+            .entry(clock.date_of(transaction_return.created_at))
+            .or_default() += transaction_return.refund_total;
     }
 
     let mut weekly = Vec::new();
@@ -195,7 +192,7 @@ pub async fn show(Authenticated(_user): Authenticated<User>) -> laravel::Result<
             json!({
                 "id": transaction.id,
                 "receipt_no": transaction.receipt_no,
-                "created_at": transaction.created_at.format("%d/%m/%Y %H:%M").to_string(),
+                "created_at": clock.stamp(transaction.created_at),
                 "total": transaction.total,
                 "items_count": transaction.items.count(),
                 "status": transaction.status,

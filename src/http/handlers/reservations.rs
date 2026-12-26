@@ -7,6 +7,7 @@ use serde_json::json;
 
 use crate::http::handlers::tables::active_tables;
 use crate::models::{DiningTable, ReservationStatus, TableReservation, User};
+use crate::support::clock::StoreClock;
 
 #[laravel::query]
 pub struct ReservationFilters {
@@ -120,9 +121,10 @@ fn index_url(date: &str) -> String {
 }
 
 pub async fn index(Query(filters): Query<ReservationFilters>) -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let date = match filters.date.as_deref().and_then(|value| value.parse::<Date>().ok()) {
         Some(date) => date,
-        None => laravel::time::today(),
+        None => clock.today(),
     };
 
     let date_string = date.to_string();

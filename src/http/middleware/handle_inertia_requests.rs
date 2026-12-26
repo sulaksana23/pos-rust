@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::models::User;
+use crate::support::clock::StoreClock;
 
 pub struct HandleInertiaRequests;
 
@@ -11,6 +12,8 @@ impl inertia::Middleware for HandleInertiaRequests {
         let user: Option<User> = request.user().await?;
 
         Ok(props! {
+            version => env!("CARGO_PKG_VERSION"),
+            today => StoreClock::load().await?.today().to_string(),
             name => laravel::config().app.name.clone(),
             auth => json!({
                 "user": user.map(|user| json!({

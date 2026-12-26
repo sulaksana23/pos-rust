@@ -7,6 +7,7 @@ use laravel::validation::{Rule, Rules};
 use serde_json::json;
 
 use crate::models::{DiningTable, KitchenStatus, KitchenTicket, OpenBill, Setting, TableReservation};
+use crate::support::clock::StoreClock;
 use crate::support::qr;
 
 #[laravel::input]
@@ -49,6 +50,7 @@ pub fn sort_tables(tables: &mut [DiningTable]) {
 }
 
 pub async fn index() -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let mut tables: Vec<DiningTable> = DiningTable::query().get().await?;
     sort_tables(&mut tables);
 
@@ -67,7 +69,7 @@ pub async fn index() -> laravel::Result<Page> {
         }
     }
 
-    let today = laravel::time::today();
+    let today = clock.today();
     let start = today.at(0, 0, 0, 0);
     let end = start.checked_add(1.day())?;
 
@@ -110,7 +112,7 @@ pub async fn index() -> laravel::Result<Page> {
                     "label": bill.label(),
                     "total": bill.total(),
                     "items_count": bill.items_count(),
-                    "updated_at": bill.updated_at.format("%d/%m %H:%M").to_string(),
+                    "updated_at": clock.short_stamp(bill.updated_at),
                 })),
                 "reservations": table_reservations.iter().map(|reservation| json!({
                     "id": reservation.id,

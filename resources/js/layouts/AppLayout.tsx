@@ -96,6 +96,41 @@ const navigation: NavItem[] = [
         admin: true,
         active: (path) => path.startsWith('/cash-closings'),
     },
+    {
+        href: '/stock-adjustments',
+        label: 'Penyesuaian Stok',
+        icon: 'refresh',
+        admin: true,
+        active: (path) => path.startsWith('/stock-adjustments'),
+    },
+    {
+        href: '/users',
+        label: 'Pengguna',
+        icon: 'users',
+        admin: true,
+        active: (path) => path.startsWith('/users'),
+    },
+    {
+        href: '/activity-logs',
+        label: 'Catatan Aktivitas',
+        icon: 'document-text',
+        admin: true,
+        active: (path) => path.startsWith('/activity-logs'),
+    },
+    {
+        href: '/backups',
+        label: 'Backup',
+        icon: 'download',
+        admin: true,
+        active: (path) => path.startsWith('/backups'),
+    },
+    {
+        href: '/settings',
+        label: 'Pengaturan',
+        icon: 'lock',
+        admin: true,
+        active: (path) => path.startsWith('/settings'),
+    },
 ];
 
 export default function AppLayout({
@@ -124,7 +159,7 @@ export default function AppLayout({
                             {props.name}
                         </span>
                         <span className="block text-[9px] font-medium tracking-[0.16em] text-slate-500 uppercase">
-                            Point of Sale
+                            Point of Sale v{props.version}
                         </span>
                     </span>
                 </Link>
@@ -211,7 +246,7 @@ export default function AppLayout({
                 </main>
             </div>
 
-            <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 py-1 backdrop-blur md:hidden">
+            <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center overflow-x-auto border-t border-slate-200 bg-white/95 py-1 backdrop-blur md:hidden">
                 {items.map((item) => {
                     const active = item.active(path);
 
@@ -219,7 +254,7 @@ export default function AppLayout({
                         <Link
                             key={item.href}
                             href={item.href}
-                            className={`flex flex-col items-center gap-0.5 px-3 py-1 text-[10px] font-medium ${
+                            className={`flex shrink-0 flex-col items-center gap-0.5 px-3 py-1 text-[10px] font-medium whitespace-nowrap ${
                                 active ? 'text-cyan-600' : 'text-slate-400'
                             }`}
                         >
@@ -232,7 +267,7 @@ export default function AppLayout({
                     href="/logout"
                     method="post"
                     as="button"
-                    className="flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium text-slate-400"
+                    className="flex shrink-0 flex-col items-center gap-0.5 px-3 py-1 text-[10px] font-medium whitespace-nowrap text-slate-400"
                 >
                     <Icon name="logout" className="h-[18px] w-[18px]" />
                     Keluar

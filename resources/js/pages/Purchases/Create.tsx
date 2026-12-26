@@ -1,16 +1,17 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Icon from '../../components/Icon';
 import AppLayout from '../../layouts/AppLayout';
 import { rupiah, parseNumber } from '../../lib/format';
+import type { SharedProps } from '../../types';
 
 type SupplierOption = { id: number; name: string };
 type ProductOption = { id: number; label: string; cost: number; stock: number };
 type ItemRow = { product_id: string; qty: number; cost: number };
 
 export default function Create({ suppliers, products }: { suppliers: SupplierOption[]; products: ProductOption[] }) {
-    const today = new Date().toISOString().slice(0, 10);
+    const { today } = usePage<SharedProps>().props;
     const [supplierId, setSupplierId] = useState('');
     const [orderedAt, setOrderedAt] = useState(today);
     const [dueDate, setDueDate] = useState('');

@@ -1,5 +1,6 @@
-import { Link, useForm } from '@inertiajs/react';
+import { Link, useForm, usePage } from '@inertiajs/react';
 
+import type { SharedProps } from '../types';
 import Icon from './Icon';
 
 export type Option = { value: string; label: string };
@@ -23,7 +24,7 @@ type Props = {
 };
 
 export default function ExpenseForm({ expense, categories, methods, action, method }: Props) {
-    const today = new Date().toISOString().slice(0, 10);
+    const { today } = usePage<SharedProps>().props;
     const { data, setData, post, put, processing, errors, transform } = useForm({
         date: expense?.date ?? today,
         category: expense?.category ?? 'listrik',

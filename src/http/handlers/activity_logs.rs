@@ -1,11 +1,11 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::time::civil::Date;
-use laravel::time::tz::TimeZone;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::models::{ACTIVITY_ACTIONS, ActivityLog, User};
+use crate::support::clock::StoreClock;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -19,6 +19,7 @@ pub struct ActivityLogFilters {
 
 /// Audit trail of sensitive actions, newest first.
 pub async fn index(Query(filters): Query<ActivityLogFilters>) -> laravel::Result<Page> {
+    let clock = StoreClock::load().await?;
     let action = filters
         .action
         .as_deref()
@@ -27,11 +28,11 @@ pub async fn index(Query(filters): Query<ActivityLogFilters>) -> laravel::Result
         .map(str::to_owned);
 
     let start = match filters.from {
-        Some(from) => Some(from.to_zoned_datetime(TimeZone::UTC)?.timestamp()),
+        Some(from) => Some(clock.start_of(from)?),
         None => None,
     };
     let end = match filters.to {
-        Some(to) => Some(to.tomorrow()?.to_zoned_datetime(TimeZone::UTC)?.timestamp()),
+        Some(to) => Some(clock.start_of(to.tomorrow()?)?),
         None => None,
     };
 
@@ -63,7 +64,7 @@ pub async fn index(Query(filters): Query<ActivityLogFilters>) -> laravel::Result
         .map(|log| {
             json!({
                 "id": log.id,
-                "created_at": log.created_at.format("%d/%m/%Y %H:%M").to_string(),
+                "created_at": clock.stamp(log.created_at),
                 "user": log.user.as_ref().map(|user| user.name.clone()),
                 "action": log.action,
                 "action_label": log.action_label(),

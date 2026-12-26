@@ -2,7 +2,6 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
-use laravel::time::tz::TimeZone;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
@@ -10,6 +9,7 @@ use crate::models::{
     ActivityLog, CashClosing, Expense, PaymentMethod, Transaction, TransactionPayment, TransactionReturn,
     TransactionStatus, User,
 };
+use crate::support::clock::StoreClock;
 use crate::support::money;
 
 #[laravel::query]
@@ -39,8 +39,8 @@ pub struct CashSummary {
 }
 
 pub async fn summary_for_date(date: Date) -> laravel::Result<CashSummary> {
-    let start = date.to_zoned_datetime(TimeZone::UTC)?.timestamp();
-    let end = date.tomorrow()?.to_zoned_datetime(TimeZone::UTC)?.timestamp();
+    let clock = StoreClock::load().await?;
+    let (start, end) = clock.days(date, date)?;
 
     let transactions: Vec<Transaction> = Transaction::query()
         .filter(
@@ -110,7 +110,8 @@ pub async fn summary_for_date(date: Date) -> laravel::Result<CashSummary> {
 }
 
 pub async fn index(Query(filters): Query<CashClosingFilters>) -> laravel::Result<Page> {
-    let today = laravel::time::today();
+    let clock = StoreClock::load().await?;
+    let today = clock.today();
     let mut date = filters
         .date
         .as_deref()
@@ -165,7 +166,7 @@ pub async fn index(Query(filters): Query<CashClosingFilters>) -> laravel::Result
             "difference": closing.difference,
             "difference_label": closing.difference_label(),
             "note": closing.note,
-            "created_at": closing.created_at.format("%d/%m/%Y %H:%M").to_string(),
+            "created_at": clock.stamp(closing.created_at),
         })
     });
 
@@ -190,8 +191,9 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     input: ValidRequest<CashClosingForm>,
 ) -> laravel::Result<Redirect> {
+    let clock = StoreClock::load().await?;
     let (form, request) = input.into_parts();
-    let today = laravel::time::today();
+    let today = clock.today();
     let date = match form.date.trim().parse::<Date>() {
         Ok(date) => date,
         Err(_) => {

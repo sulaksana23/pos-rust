@@ -4,6 +4,7 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 
 use crate::actions::reports;
+use crate::support::clock::StoreClock;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -13,8 +14,9 @@ pub struct ReportFilters {
 }
 
 /// Range from the query, defaulting to the current month and capped to one year.
-fn date_range(filters: &ReportFilters) -> laravel::Result<(Date, Date)> {
-    let today = laravel::time::today();
+async fn date_range(filters: &ReportFilters) -> laravel::Result<(Date, Date)> {
+    let clock = StoreClock::load().await?;
+    let today = clock.today();
     let mut from = filters.from.unwrap_or_else(|| today.first_of_month());
     let mut to = filters.to.unwrap_or(today);
 
@@ -32,7 +34,7 @@ fn date_range(filters: &ReportFilters) -> laravel::Result<(Date, Date)> {
 }
 
 pub async fn index(Query(filters): Query<ReportFilters>) -> laravel::Result<Page> {
-    let (from, to) = date_range(&filters)?;
+    let (from, to) = date_range(&filters).await?;
     let report = reports::sales_report(from, to).await?;
 
     Ok(inertia::render(
@@ -55,7 +57,7 @@ pub async fn index(Query(filters): Query<ReportFilters>) -> laravel::Result<Page
 }
 
 pub async fn cash_flow(Query(filters): Query<ReportFilters>) -> laravel::Result<Page> {
-    let (from, to) = date_range(&filters)?;
+    let (from, to) = date_range(&filters).await?;
     let report = reports::cash_flow(from, to).await?;
 
     Ok(inertia::render(
@@ -72,7 +74,7 @@ pub async fn cash_flow(Query(filters): Query<ReportFilters>) -> laravel::Result<
 }
 
 pub async fn export(Query(filters): Query<ReportFilters>) -> laravel::Result<Response> {
-    let (from, to) = date_range(&filters)?;
+    let (from, to) = date_range(&filters).await?;
     let rows = reports::export_rows(from, to).await?;
 
     let headers: Vec<String> = reports::EXPORT_HEADERS

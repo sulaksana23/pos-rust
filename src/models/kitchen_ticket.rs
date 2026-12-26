@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{ModifierSnapshot, OrderType};
+use crate::support::clock::StoreClock;
 use crate::support::money;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -67,7 +68,8 @@ impl KitchenTicket {
     }
 
     pub async fn next_ticket_no() -> laravel::Result<String> {
-        let prefix = format!("KT-{}-", laravel::now().format("%Y%m%d"));
+        let clock = StoreClock::load().await?;
+        let prefix = format!("KT-{}-", clock.now().format("%Y%m%d"));
 
         let last = KitchenTicket::query()
             .filter(KitchenTicket::ticket_no.starts_with(&prefix))

@@ -13,6 +13,7 @@ use crate::http::handlers::transactions;
 use crate::models::{
     Customer, Modifier, ModifierGroup, OpenBill, OrderType, PaymentMethod, Product, Setting, Transaction, User,
 };
+use crate::support::clock::StoreClock;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -180,13 +181,14 @@ pub async fn index(Query(filters): Query<KasirFilters>) -> laravel::Result<Page>
         })
         .collect();
 
+    let clock = StoreClock::load().await?;
     let open_bills: Vec<serde_json::Value> = OpenBill::query()
         .with(OpenBill::items)
         .order_by(OpenBill::updated_at.desc())
         .get()
         .await?
         .iter()
-        .map(bill_payload)
+        .map(|bill| bill_payload(bill, &clock))
         .collect();
 
     let tables: Vec<serde_json::Value> = active_tables()
@@ -279,6 +281,7 @@ pub async fn store(
     Authenticated(cashier): Authenticated<User>,
     Valid(input): Valid<NewSale>,
 ) -> laravel::Result<Json<SaleReceipt>> {
+    let clock = StoreClock::load().await?;
     let table_number = open_bill_actions::ensure_table_number(input.table_number.as_deref(), false, "").await?;
     let open_bill_id = input.open_bill_id;
     let mut sale = input.into_sale();
@@ -305,7 +308,7 @@ pub async fn store(
         }
     }
 
-    Ok(Json(SaleReceipt::new(&transaction)?))
+    Ok(Json(SaleReceipt::new(&transaction, &clock)?))
 }
 
 /// The receipt summary the cashier screen shows once a sale is recorded.
@@ -367,12 +370,12 @@ struct SaleReceiptPayment {
 }
 
 impl SaleReceipt {
-    fn new(transaction: &Transaction) -> laravel::Result<Self> {
+    fn new(transaction: &Transaction, clock: &StoreClock) -> laravel::Result<Self> {
         Ok(Self {
             id: transaction.id,
             receipt_no: transaction.receipt_no.clone(),
             receipt_url: route!(transactions::receipt::show, transaction)?,
-            date: transaction.created_at.format("%d/%m/%Y %H:%M").to_string(),
+            date: clock.stamp(transaction.created_at),
             order_type: transaction.order_type,
             order_label: transaction.order_label(),
             table_number: transaction.table_number.clone(),

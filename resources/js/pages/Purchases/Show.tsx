@@ -1,9 +1,10 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Icon from '../../components/Icon';
 import AppLayout from '../../layouts/AppLayout';
 import { parseNumber, rupiah } from '../../lib/format';
+import type { SharedProps } from '../../types';
 
 type PurchaseDetail = {
     id: number;
@@ -38,7 +39,7 @@ export default function Show({
     purchase: PurchaseDetail;
     paymentMethods: { value: string; label: string }[];
 }) {
-    const today = new Date().toISOString().slice(0, 10);
+    const { today } = usePage<SharedProps>().props;
     const [amount, setAmount] = useState(purchase.outstanding);
     const [paidAt, setPaidAt] = useState(today);
     const [method, setMethod] = useState('cash');

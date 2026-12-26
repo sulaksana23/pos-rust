@@ -11,6 +11,7 @@ use crate::models::{
     OrderType, PaymentMethod, Product, ReservationStatus, Role, TableReservation, Transaction, TransactionPayment,
     TransactionStatus, User,
 };
+use crate::support::clock::StoreClock;
 
 type ReservationSeed = (
     &'static str,
@@ -78,6 +79,7 @@ async fn seed_tables() -> laravel::Result<()> {
 
 /// Three reservations for today so the reservations page is not empty.
 async fn seed_reservations(user_id: u64) -> laravel::Result<()> {
+    let clock = StoreClock::load().await?;
     if TableReservation::query().exists().await? {
         return Ok(());
     }
@@ -87,7 +89,7 @@ async fn seed_reservations(user_id: u64) -> laravel::Result<()> {
         .order_by(DiningTable::number)
         .get()
         .await?;
-    let today = laravel::time::today();
+    let today = clock.today();
     let now = laravel::now().timestamp();
 
     let samples: [ReservationSeed; 3] = [
@@ -148,6 +150,7 @@ async fn seed_reservations(user_id: u64) -> laravel::Result<()> {
 
 /// Sample transactions across the last seven days so the dashboard and reports are populated.
 async fn seed_transactions(user_id: u64) -> laravel::Result<()> {
+    let clock = StoreClock::load().await?;
     let products: Vec<Product> = Product::query()
         .filter(Product::active() & Product::stock.gt(0))
         .order_by(Product::id)
@@ -159,7 +162,7 @@ async fn seed_transactions(user_id: u64) -> laravel::Result<()> {
     }
 
     let mut stock: HashMap<u64, i64> = products.iter().map(|product| (product.id, product.stock)).collect();
-    let today = laravel::time::today();
+    let today = clock.today();
     let methods = [
         PaymentMethod::Cash,
         PaymentMethod::Cash,
@@ -234,7 +237,7 @@ async fn seed_transactions(user_id: u64) -> laravel::Result<()> {
             };
             let hour = (8 + roll(&mut seed) % 13) as i8;
             let minute = (roll(&mut seed) % 60) as i8;
-            let created_at = date.at(hour, minute, 0, 0).in_tz("UTC")?.timestamp();
+            let created_at = clock.start_of(date)?.plus(hour.hours().minutes(minute));
             let receipt_no = format!("{prefix}{next_sequence:04}");
             next_sequence += 1;
             let table_number = (order_type == OrderType::DineIn).then(|| (1 + roll(&mut seed) % 10).to_string());
@@ -370,6 +373,7 @@ fn roll(seed: &mut u64) -> u64 {
 
 /// Sample operating expenses so profit and cash flow reports start out populated.
 async fn seed_expenses(user_id: u64) -> laravel::Result<()> {
+    let clock = StoreClock::load().await?;
     if Expense::query().exists().await? {
         return Ok(());
     }
@@ -412,7 +416,7 @@ async fn seed_expenses(user_id: u64) -> laravel::Result<()> {
         ),
     ];
 
-    let today = laravel::time::today();
+    let today = clock.today();
 
     for (days_ago, category, description, amount, payment_method) in samples {
         create!(Expense {

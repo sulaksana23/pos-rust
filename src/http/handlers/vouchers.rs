@@ -7,6 +7,7 @@ use laravel::validation::{Rule, Rules};
 use serde_json::json;
 
 use crate::models::{Voucher, VoucherType};
+use crate::support::clock::StoreClock;
 
 #[laravel::input]
 #[validate(authenticated, rules = Self::rules)]
@@ -206,7 +207,7 @@ pub async fn check(Query(query): Query<CheckVoucherQuery>) -> laravel::Result<Re
         return Ok(rejected("Kode voucher tidak ditemukan."));
     };
 
-    if let Some(reason) = voucher.unavailable_reason(spend) {
+    if let Some(reason) = voucher.unavailable_reason(spend, StoreClock::load().await?.today()) {
         return Ok(rejected(&reason));
     }
 

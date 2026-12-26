@@ -5,9 +5,8 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
-use laravel::prelude::*;
-
 use crate::models::{KitchenTicket, OpenBill, PaymentMethod, Setting, Transaction, TransactionReturn, User};
+use crate::support::clock::StoreClock;
 use crate::support::money;
 
 /// How long to wait for the printer to accept a TCP connection.
@@ -210,6 +209,7 @@ async fn send(bytes: Vec<u8>) -> Result<(), String> {
 
 /// Prints the sales receipt of a transaction.
 pub async fn print_receipt(transaction_id: u64) -> Result<(), String> {
+    let clock = StoreClock::load().await.map_err(error_text)?;
     let width = Setting::printer_line_chars().await.map_err(error_text)?;
 
     let Some(transaction) = Transaction::query()
@@ -281,7 +281,7 @@ pub async fn print_receipt(transaction_id: u64) -> Result<(), String> {
     printer.separator();
 
     printer.row("No. Struk", &transaction.receipt_no);
-    printer.row("Tanggal", &transaction.created_at.format("%d/%m/%Y %H:%M").to_string());
+    printer.row("Tanggal", &clock.stamp(transaction.created_at));
     printer.row("Kasir", &transaction.user.name);
     printer.row("Metode", transaction.payment_method.label());
     printer.row("Tipe", &transaction.order_label());
@@ -300,10 +300,7 @@ pub async fn print_receipt(transaction_id: u64) -> Result<(), String> {
         printer.text("DIBATALKAN\n");
         printer.mode(0);
 
-        let voided_at = transaction
-            .voided_at
-            .map(|at| at.format("%d/%m/%Y %H:%M").to_string())
-            .unwrap_or_default();
+        let voided_at = transaction.voided_at.map(|at| clock.stamp(at)).unwrap_or_default();
         let reason = transaction.void_reason.clone().unwrap_or_default();
         printer.wrap(format!("{voided_at} - {reason}").trim());
         printer.left();
@@ -414,6 +411,7 @@ pub async fn print_receipt(transaction_id: u64) -> Result<(), String> {
 
 /// Prints the kitchen ticket of an order.
 pub async fn print_kitchen_ticket(ticket_id: u64) -> Result<(), String> {
+    let clock = StoreClock::load().await.map_err(error_text)?;
     let width = Setting::printer_line_chars().await.map_err(error_text)?;
 
     let Some(ticket) = KitchenTicket::query()
@@ -469,7 +467,7 @@ pub async fn print_kitchen_ticket(ticket_id: u64) -> Result<(), String> {
     printer.left();
     printer.separator();
 
-    printer.row("Waktu", &ticket.created_at.format("%d/%m/%Y %H:%M").to_string());
+    printer.row("Waktu", &clock.stamp(ticket.created_at));
     printer.emphasis(true);
     printer.wrap(&format!("Pesanan: {}", ticket.order_label()));
     printer.emphasis(false);

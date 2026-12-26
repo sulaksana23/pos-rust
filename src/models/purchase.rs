@@ -6,6 +6,7 @@ use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{PaymentMethod, Product, Supplier, User};
+use crate::support::clock::StoreClock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -77,8 +78,8 @@ impl Purchase {
         }
     }
 
-    pub fn is_overdue(&self) -> bool {
-        self.outstanding() > 0 && self.due_date.is_some_and(|due| due < laravel::time::today())
+    pub fn is_overdue(&self, today: Date) -> bool {
+        self.outstanding() > 0 && self.due_date.is_some_and(|due| due < today)
     }
 
     /// Purchases that still owe money and were not cancelled.
@@ -87,7 +88,8 @@ impl Purchase {
     }
 
     pub async fn next_code() -> laravel::Result<String> {
-        let prefix = format!("PO-{}-", laravel::time::today().format("%Y%m%d"));
+        let clock = StoreClock::load().await?;
+        let prefix = format!("PO-{}-", clock.today().format("%Y%m%d"));
 
         let last = Purchase::query()
             .filter(Purchase::code.starts_with(&prefix))

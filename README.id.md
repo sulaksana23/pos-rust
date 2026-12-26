@@ -3,6 +3,7 @@
 [English](README.md) | Bahasa Indonesia
 
 [![CI](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sulaksana23/pos-rust/actions/workflows/ci.yml)
+[![Versi](https://img.shields.io/badge/versi-0.2.0-0891b2)](CHANGELOG.md)
 
 Aplikasi kasir untuk kafe dan restoran: kasir, pesan mandiri lewat QR meja, layar dapur, stok, pembelian, dan laporan. Dibuat dengan Laravel for Rust, React, dan PostgreSQL.
 
@@ -178,7 +179,7 @@ Masuk dengan `admin@pos.test` dan kata sandi `password`.
 | --- | --- |
 | `cargo run -- reverb:start` | Menjalankan kabar langsung untuk layar dapur |
 | `cargo run -- schedule:work` | Menjalankan backup harian terjadwal |
-| `cargo test` | Menjalankan 167 tes; perlu PostgreSQL |
+| `cargo test` | Menjalankan 172 tes; perlu PostgreSQL |
 | `cargo clippy --all-targets` | Memeriksa kode Rust |
 | `npm run check` | Memeriksa format dan tipe tampilan |
 | `npm run build` | Membangun tampilan untuk produksi |
@@ -205,7 +206,7 @@ Masuk dengan `admin@pos.test` dan kata sandi `password`.
 
 ## Batas saat ini
 
-- **Zona waktu.** Tanggal dan jam masih memakai UTC. Di Indonesia, "hari ini" di dashboard, laporan, dan tutup kasir baru berganti pukul 07.00 WIB, 08.00 WITA, atau 09.00 WIT, dan jam di struk terlambat 7 sampai 9 jam.
+- **Zona waktu.** Satu instalasi memakai satu zona waktu: WIB, WITA, atau WIT, dipilih di menu Pengaturan. Bawaannya WITA dan bisa diganti lewat `POS_TIMEZONE`.
 - **QRIS, transfer, dan kartu** dicatat manual oleh kasir. Belum ada sambungan ke penyedia pembayaran.
 
 ## Lisensi

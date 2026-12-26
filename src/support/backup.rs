@@ -13,6 +13,7 @@ use laravel::prelude::*;
 use serde_json::{Map, Value, json};
 
 use crate::config::pos::Pos;
+use crate::support::clock::StoreClock;
 
 /// System tables that are left out of backups.
 pub const EXCLUDED_TABLES: [&str; 8] = [
@@ -196,8 +197,8 @@ pub async fn create() -> laravel::Result<String> {
     fs::create_dir_all(&dir)
         .map_err(|error| laravel::Error::msg(format!("Tidak bisa membuat folder backup: {error}")))?;
 
-    let moment = laravel::now();
-    let mut candidate = moment;
+    let moment = StoreClock::load().await?.now();
+    let mut candidate = moment.clone();
     let mut path = dir.join(format!("backup-{}.json.gz", candidate.format("%Y%m%d-%H%M%S")));
 
     while path.exists() {
@@ -235,7 +236,7 @@ pub async fn create() -> laravel::Result<String> {
     let meta = json!({
         "app": laravel::config().app.name,
         "driver": std::env::var("DB_CONNECTION").unwrap_or_else(|_| "postgres".to_owned()),
-        "created_at": laravel::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string(),
+        "created_at": moment.format("%Y-%m-%dT%H:%M:%S%:z").to_string(),
         "migration": migration,
     });
 

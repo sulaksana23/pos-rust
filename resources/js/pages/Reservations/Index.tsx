@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import Icon from '../../components/Icon';
 import AppLayout from '../../layouts/AppLayout';
+import type { SharedProps } from '../../types';
 
 type TableOption = { id: number; number: string; capacity: number | null; label: string };
 type Reservation = {
@@ -45,10 +46,10 @@ export default function Index({
     summary: Summary;
     tables: TableOption[];
 }) {
-    const page = usePage<{ errors?: Record<string, string> }>();
+    const page = usePage<SharedProps & { errors?: Record<string, string> }>();
     const errors = page.props.errors ?? {};
     const errorMessages = Object.values(errors);
-    const today = new Date().toISOString().slice(0, 10);
+    const { today } = page.props;
 
     const [dateFilter, setDateFilter] = useState(date);
     const [statusFilter, setStatusFilter] = useState(status ?? '');
